@@ -8,3 +8,10 @@ Draw in the air with your finger. Air Ink tracks your hand live on the camera an
 - Effects: neon, rainbow, sparkle, light trail, solid
 
 Hand tracking runs in your browser with MediaPipe. The camera video never leaves your device.
+
+## What's new in version 2
+
+- Cinematic tracking HUD: lock-on boxes with corner brackets, live x/y readouts, dashed links between points
+- Three modes: Line, Fill (lift your finger to close and fill the shape) and Hand shape (a live shape between your fingers, or between both hands; tap Stamp to keep it)
+- Pattern styles: holographic rainbow, blue diagonal hatch, red halftone dots, plus neon, rainbow, sparkle, light trail and solid
+- Two-hand tracking, video recording (up to 60 seconds) and photo capture
