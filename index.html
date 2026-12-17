@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06222e">
+<title>Air Ink</title>
+<meta name="claude:search" content="A live camera drawing app that tracks your hand and lets you paint in the air with your index finger. The hand skeleton and fingertip are drawn over the camera video, with brush effects such as neon glow, rainbow, sparkles and fading light trails. Works like an air canvas or light-painting camera, with touch drawing as a fallback.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#06222e;--ink:#f2fbfe;--ice:#dff1f7;--pink:#ff2e7e;--glass:rgba(6,34,46,.62);--line:rgba(223,241,247,.18);--soft:rgba(223,241,247,.72)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+#stage{position:fixed;inset:0;touch-action:none;background:radial-gradient(120% 80% at 50% 0%,#0d3a4c,#06222e 60%,#031319)}
+#cam,#ink,#fx{position:absolute;inset:0;width:100%;height:100%}
+#cam{object-fit:cover;opacity:0;transition:opacity .4s}
+#cam.on{opacity:1}
+#cam.mirror{transform:scaleX(-1)}
+#stage.dim #cam{filter:brightness(.55) saturate(.9)}
+.top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 14px) 12px calc(env(safe-area-inset-left) + 14px);pointer-events:none;background:linear-gradient(rgba(3,19,25,.55),transparent)}
+.top>*{pointer-events:auto}
+.brand{font:700 20px/1 'Space Grotesk',sans-serif;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;margin-right:auto}
+.brand i{width:12px;height:12px;border-radius:50%;background:var(--pink);box-shadow:0 0 12px var(--pink)}
+.chip{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);font-size:14px;font-weight:600;white-space:nowrap}
+.chip b{width:9px;height:9px;border-radius:50%;background:#8aa;flex:none;transition:background .2s,box-shadow .2s}
+.chip[data-m=draw] b{background:var(--pink);box-shadow:0 0 10px var(--pink)}
+.chip[data-m=up] b{background:#5ee0ff}
+.chip[data-m=clear] b{background:#ffd23f}
+.ibtn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line)}
+.ibtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ibtn[aria-pressed=false]{opacity:.5}
+.dock{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);width:min(760px,calc(100% - 20px));padding:12px;border-radius:22px;background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);display:grid;gap:10px}
+.row{display:flex;align-items:center;gap:8px}
+.fx{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1}
+.fx::-webkit-scrollbar{display:none}
+.fx button{flex:none;height:40px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:600;background:rgba(223,241,247,.08);border:1px solid transparent;display:flex;align-items:center;gap:8px}
+.fx button span{width:16px;height:16px;border-radius:50%}
+.fx button[aria-pressed=true]{background:var(--ice);color:#06222e}
+.sw{display:flex;gap:6px;flex-wrap:wrap}
+.sw button{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.25);position:relative}
+.sw button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--bg),0 0 14px currentColor}
+.sw.off{opacity:.35;pointer-events:none}
+.size{display:flex;align-items:center;gap:10px;flex:1;font-size:13px;color:var(--soft)}
+.size input{flex:1;accent-color:var(--pink);height:30px}
+.size output{width:28px;text-align:right;font-variant-numeric:tabular-nums}
+.acts{display:flex;gap:6px;margin-left:auto}
+.acts button{height:40px;padding:0 14px;border-radius:12px;background:rgba(223,241,247,.08);font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+.acts svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:560px){.acts button span{display:none}.acts button{padding:0 11px}.row.wrap{flex-wrap:wrap}.size{flex-basis:100%;order:3}}
+#intro{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:rgba(3,19,25,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:5}
+#intro[hidden]{display:none}
+.card{width:min(460px,100%);background:var(--bg);border:1px solid var(--line);border-radius:26px;padding:26px 22px 20px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.card h1{font:700 40px/1.05 'Space Grotesk',sans-serif;margin:0 0 8px;letter-spacing:-.02em}
+.card h1 em{font-style:normal;color:var(--pink);text-shadow:0 0 22px rgba(255,46,126,.7)}
+.card p{margin:0 0 16px;color:var(--soft)}
+.how{display:grid;gap:8px;margin:0 0 18px;padding:0;list-style:none}
+.how li{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;background:rgba(223,241,247,.06)}
+.how svg{width:34px;height:34px;flex:none;fill:none;stroke:var(--ice);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.how b{display:block;font-size:15px}
+.how small{color:var(--soft);font-size:13px}
+.go{width:100%;height:54px;border-radius:16px;background:var(--pink);color:#fff;font-weight:600;font-size:17px;box-shadow:0 10px 30px rgba(255,46,126,.35)}
+.go:disabled{opacity:.6}
+.alt{width:100%;height:46px;margin-top:8px;border-radius:14px;color:var(--ice);font-weight:500;font-size:15px}
+.priv{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--soft);margin-top:12px}
+.priv svg{width:16px;height:16px;flex:none;margin-top:2px;fill:none;stroke:#5ee0ff;stroke-width:2}
+#msg{display:none;margin:0 0 14px;padding:12px 14px;border-radius:14px;background:rgba(255,46,126,.14);border:1px solid rgba(255,46,126,.45);font-size:14px;color:var(--ink)}
+#msg.show{display:block}
+#msg.info{background:rgba(94,224,255,.1);border-color:rgba(94,224,255,.4)}
+.bar{height:4px;border-radius:4px;background:rgba(223,241,247,.12);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:#5ee0ff;transition:width .3s}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 72px);transform:translate(-50%,-10px);padding:10px 16px;border-radius:12px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:6}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="ink"></canvas>
+  <canvas id="fx"></canvas>
+</div>
+
+<header class="top">
+  <div class="brand"><i></i>Air Ink</div>
+  <div class="chip" id="mode" data-m="idle"><b></b><span id="modeText">Ready</span></div>
+  <button class="ibtn" id="skel" aria-pressed="true" aria-label="Show hand tracking"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6"/><circle cx="6" cy="10" r="1.6"/><circle cx="18" cy="10" r="1.6"/><circle cx="12" cy="19" r="1.6"/><path d="M12 6.6v10.8M7.4 10.8l3.4 7M16.6 10.8l-3.4 7"/></svg></button>
+  <button class="ibtn" id="flip" aria-label="Switch camera"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 13.5a2.5 2.5 0 0 0 4.6 1.3M14.5 12.5a2.5 2.5 0 0 0-4.6-1.3"/></svg></button>
+</header>
+
+<div class="dock" id="dock">
+  <div class="row"><div class="fx" id="fxList" role="group" aria-label="Brush effect"></div></div>
+  <div class="row wrap">
+    <div class="sw" id="swatches" role="group" aria-label="Colour"></div>
+    <label class="size">Size <input id="size" type="range" min="3" max="40" value="10"><output id="sizeOut">10</output></label>
+    <div class="acts">
+      <button id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Undo</span></button>
+      <button id="clear" aria-label="Clear"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Clear</span></button>
+      <button id="save" aria-label="Save picture"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Save</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="intro">
+  <div class="card">
+    <h1>Draw in the <em>air</em></h1>
+    <p>Point your finger at the camera and paint with light. Your hand is tracked live on screen.</p>
+    <ul class="how">
+      <li><svg viewBox="0 0 40 40"><path d="M17 36v-9l-4-5a2 2 0 0 1 3-3l3 3V6a2 2 0 0 1 4 0v13h5a3 3 0 0 1 3 3v6l-3 8"/></svg><div><b>Index finger up</b><small>Draws a line that follows your fingertip</small></div></li>
+      <li><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="4"/><path d="M14 10a12 12 0 0 1 12 0M14 30a12 12 0 0 0 12 0"/><path d="M11 18l-3 2 3 2M29 18l3 2-3 2"/></svg><div><b>Pinch thumb and finger</b><small>Pen up, so you can move without drawing</small></div></li>
+      <li><svg viewBox="0 0 40 40"><path d="M12 22V10a2 2 0 0 1 4 0v8M16 17V7a2 2 0 0 1 4 0v10M20 17V8a2 2 0 0 1 4 0v10M24 18v-6a2 2 0 0 1 4 0v12a10 10 0 0 1-10 10h-1a9 9 0 0 1-7-4l-4-7a2 2 0 0 1 3-2l3 3"/></svg><div><b>Open hand</b><small>Also pen up. Hold it still for 2 seconds to clear</small></div></li>
+    </ul>
+    <div id="msg"></div>
+    <button class="go" id="start">Start camera</button>
+    <div class="bar" id="bar" hidden><i id="barFill"></i></div>
+    <button class="alt" id="touch">Draw with touch instead</button>
+    <div class="priv"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4 3 7.5 7 9 4-1.5 7-5 7-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Everything runs on this device. Your camera video is never uploaded or saved.</span></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script type="module">
+{
+const VER='0.10.14';
+const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@'+VER;
+const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const EFFECTS=[['neon','Neon'],['rainbow','Rainbow'],['spark','Sparkle'],['trail','Light trail'],['solid','Solid']];
+const COLORS=['#ff2e7e','#5ee0ff','#7dff6b','#ffd23f','#b06bff','#ff7a2e','#ffffff'];
+const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const TIPS=[4,8,12,16,20];
+
+const $=id=>document.getElementById(id);
+const stage=$('stage'),video=$('cam'),ink=$('ink'),fx=$('fx');
+const ic=ink.getContext('2d'),fc=fx.getContext('2d');
+const S={effect:'neon',color:COLORS[0],size:10,skel:true,facing:'user',source:null};
+let W=0,H=0,DPR=1,stream=null,landmarker=null,loadingModel=null;
+let history=[],strokes=[],cur=null,ghosts=[],parts=[],hand=null;
+let lastVT=-1,lastDetect=0,detectMs=0,gapMs=0,lostFrames=0,pendG=null,pendN=0,gesture='none',palmT=0,palmArmed=true;
+
+/* ---------- small helpers ---------- */
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+let toastT;
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),1800)}
+function setMode(m,t){const el=$('mode');if(el.dataset.m!==m)el.dataset.m=m;const s=$('modeText');if(s.textContent!==t)s.textContent=t}
+function msg(t,kind){const el=$('msg');el.textContent=t;el.className=t?('show '+(kind||'')):''}
+
+class OneEuro{
+  constructor(mc=1.4,b=0.006,dc=1){this.mc=mc;this.b=b;this.dc=dc;this.x=null;this.dx=0;this.t=0}
+  a(c,dt){const r=2*Math.PI*c*dt;return r/(r+1)}
+  f(x,t){if(this.x===null||t-this.t>250){this.x=x;this.dx=0;this.t=t;return x}
+    const dt=Math.max((t-this.t)/1000,1/120);this.t=t;
+    const dx=(x-this.x)/dt;this.dx+=this.a(this.dc,dt)*(dx-this.dx);
+    const c=this.mc+this.b*Math.abs(this.dx);this.x+=this.a(c,dt)*(x-this.x);return this.x}
+}
+const fX=new OneEuro(),fY=new OneEuro();
+
+/* ---------- layout ---------- */
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  for(const c of [ink,fx]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR)}
+  ic.setTransform(DPR,0,0,DPR,0,0);fc.setTransform(DPR,0,0,DPR,0,0);
+  redraw();
+}
+addEventListener('resize',resize);
+
+/* map a normalized video landmark to screen pixels (object-fit: cover, mirrored for selfie camera) */
+function toScreen(p){
+  const vw=video.videoWidth||W,vh=video.videoHeight||H,s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;
+  const x=S.facing==='user'?1-p.x:p.x;
+  return {x:(W-dw)/2+x*dw,y:(H-dh)/2+p.y*dh};
+}
+
+/* ---------- brush rendering ---------- */
+function styleFor(st,len){
+  if(st.e==='rainbow')return 'hsl('+((st.h+len*0.5)%360)+',100%,62%)';
+  return st.c;
+}
+function seg(ctx,st,a,b,c,len,alpha){
+  /* quadratic from mid(a,b) to mid(b,c) through b: smooth joins */
+  const m1=a?mid(a,b):b,m2=mid(b,c),w=st.s,col=styleFor(st,len);
+  const path=()=>{ctx.beginPath();ctx.moveTo(m1.x,m1.y);ctx.quadraticCurveTo(b.x,b.y,m2.x,m2.y)};
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.globalAlpha=alpha==null?1:alpha;
+  if(st.e==='solid'){ctx.shadowBlur=0;ctx.strokeStyle=col;ctx.lineWidth=w;path();ctx.stroke()}
+  else if(st.e==='neon'||st.e==='trail'){
+    ctx.shadowColor=col;ctx.shadowBlur=w*1.8;ctx.strokeStyle=col;ctx.lineWidth=w;path();ctx.stroke();
+    ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,255,255,.92)';ctx.lineWidth=Math.max(1.5,w*0.34);path();ctx.stroke();
+  }else if(st.e==='rainbow'){
+    ctx.shadowColor=col;ctx.shadowBlur=w;ctx.strokeStyle=col;ctx.lineWidth=w;path();ctx.stroke();ctx.shadowBlur=0;
+  }else if(st.e==='spark'){
+    ctx.shadowColor=col;ctx.shadowBlur=w*1.2;ctx.strokeStyle=col;ctx.lineWidth=Math.max(2,w*0.45);path();ctx.stroke();
+    ctx.shadowBlur=0;ctx.fillStyle='#fff';
+    const n=Math.max(1,Math.round(dist(m1,m2)/9));
+    for(let i=0;i<n;i++){const t=Math.random(),r=w*0.9;
+      const x=m1.x+(m2.x-m1.x)*t+(Math.random()-.5)*r*2,y=m1.y+(m2.y-m1.y)*t+(Math.random()-.5)*r*2;
+      ctx.globalAlpha=(alpha==null?1:alpha)*(.4+Math.random()*.6);ctx.beginPath();ctx.arc(x,y,Math.random()*1.6+.4,0,7);ctx.fill()}
+  }
+  ctx.globalAlpha=1;ctx.shadowBlur=0;
+}
+function dot(ctx,st,p,alpha){
+  const col=styleFor(st,0);ctx.globalAlpha=alpha==null?1:alpha;
+  ctx.shadowColor=col;ctx.shadowBlur=st.e==='solid'?0:st.s*1.5;ctx.fillStyle=col;
+  ctx.beginPath();ctx.arc(p.x,p.y,st.s/2,0,7);ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=1;
+}
+/* points are stored as fractions of the screen so a rotation keeps the drawing in place */
+const px=p=>({x:p.x*W,y:p.y*H});
+function drawStroke(ctx,st,alphaFn){
+  const P=st.p.map(px);if(!P.length)return;
+  if(P.length===1){dot(ctx,st,P[0],alphaFn&&alphaFn(0));return}
+  let len=0;
+  for(let i=1;i<P.length;i++){
+    len+=dist(P[i-1],P[i]);
+    seg(ctx,st,i>1?P[i-2]:null,P[i-1],P[i],len,alphaFn&&alphaFn(i));
+  }
+  const n=P.length;seg(ctx,st,P[n-2],P[n-1],P[n-1],len,alphaFn&&alphaFn(n-1));
+}
+function redraw(){ic.clearRect(0,0,W,H);for(const st of strokes)drawStroke(ic,st)}
+
+/* ---------- strokes ---------- */
+function begin(p,src){
+  end();
+  const st={e:S.effect,c:S.color,s:S.size,h:Math.random()*360,p:[{x:p.x/W,y:p.y/H}],len:0,t:[performance.now()],src:src||'hand'};
+  cur=st;
+  if(st.e==='trail')ghosts.push(st);else dot(ic,st,p);
+}
+function extend(p,src){
+  if(!cur||cur.src!==(src||'hand'))return begin(p,src);
+  const P=cur.p,last=px(P[P.length-1]);
+  const d=dist(last,p);if(d<1.5)return;
+  P.push({x:p.x/W,y:p.y/H});cur.t.push(performance.now());cur.len+=d;
+  if(cur.e!=='trail'&&P.length>=2){
+    const n=P.length,a=n>2?px(P[n-3]):null,b=px(P[n-2]);
+    seg(ic,cur,a,b,p,cur.len);
+  }
+  if(cur.e==='spark')burst(p,3);
+}
+function end(src){
+  if(!cur||(src&&cur.src!==src))return;
+  const P=cur.p,n=P.length;
+  if(cur.e!=='trail'){
+    if(n>=2)seg(ic,cur,px(P[n-2]),px(P[n-1]),px(P[n-1]),cur.len);
+    strokes.push(cur);history.push({k:'s'});
+  }
+  cur=null;
+}
+function undo(){
+  end();const h=history.pop();if(!h){toast('Nothing to undo');return}
+  if(h.k==='s')strokes.pop();else strokes=h.prev;
+  redraw();
+}
+function clearAll(){
+  end();ghosts=[];
+  if(!strokes.length){redraw();return}
+  history.push({k:'c',prev:strokes});strokes=[];redraw();toast('Cleared. Tap Undo to bring it back');
+}
+
+/* ---------- particles and overlay ---------- */
+function burst(p,n){
+  const col=S.color;
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=.6+Math.random()*2.4;
+    parts.push({x:p.x,y:p.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-.6,life:1,r:1+Math.random()*2.4,c:Math.random()<.5?'#fff':col})}
+  if(parts.length>400)parts.splice(0,parts.length-400);
+}
+function renderFx(now){
+  fc.clearRect(0,0,W,H);
+  /* light trails fade out after 1.6s */
+  const LIFE=1600;
+  ghosts=ghosts.filter(g=>g===cur||now-g.t[g.t.length-1]<LIFE);
+  for(const g of ghosts){
+    if(!g.p.length)continue;
+    drawStroke(fc,g,i=>Math.max(0,1-(now-g.t[i])/LIFE));
+  }
+  /* sparkles */
+  fc.globalCompositeOperation='lighter';
+  for(const q of parts){q.x+=q.vx;q.y+=q.vy;q.vy+=.05;q.life-=.022;
+    if(q.life>0){fc.globalAlpha=q.life;fc.fillStyle=q.c;fc.beginPath();fc.arc(q.x,q.y,q.r,0,7);fc.fill()}}
+  parts=parts.filter(q=>q.life>0);
+  fc.globalCompositeOperation='source-over';fc.globalAlpha=1;
+  if(!hand)return;
+  const P=hand.pts;
+  if(S.skel){
+    fc.lineWidth=2.5;fc.strokeStyle='rgba(223,241,247,.75)';fc.lineCap='round';
+    fc.beginPath();for(const [a,b] of BONES){fc.moveTo(P[a].x,P[a].y);fc.lineTo(P[b].x,P[b].y)}fc.stroke();
+    for(let i=0;i<21;i++){const tip=TIPS.includes(i);
+      fc.fillStyle=tip?'#5ee0ff':'#06222e';fc.strokeStyle='#dff1f7';fc.lineWidth=1.5;
+      fc.beginPath();fc.arc(P[i].x,P[i].y,tip?5:3.5,0,7);fc.fill();fc.stroke()}
+  }
+  /* fingertip cursor: ring shows brush size, filled while drawing */
+  const t=hand.tip,drawing=gesture==='draw',r=Math.max(10,S.size*0.75+6);
+  fc.shadowColor=S.color;fc.shadowBlur=drawing?18:8;
+  fc.lineWidth=drawing?3:2;fc.strokeStyle=drawing?S.color:'rgba(255,255,255,.9)';
+  fc.beginPath();fc.arc(t.x,t.y,r,0,7);fc.stroke();
+  if(drawing){fc.fillStyle=S.color;fc.beginPath();fc.arc(t.x,t.y,S.size/2,0,7);fc.fill()}
+  else{fc.beginPath();fc.moveTo(t.x-5,t.y);fc.lineTo(t.x+5,t.y);fc.moveTo(t.x,t.y-5);fc.lineTo(t.x,t.y+5);fc.stroke()}
+  fc.shadowBlur=0;
+  /* hold-open-palm-to-clear progress ring */
+  if(gesture==='palm'&&palmArmed&&palmT){
+    const k=Math.min(1,(now-palmT)/2000),c=P[9];
+    fc.lineWidth=6;fc.strokeStyle='rgba(255,255,255,.2)';fc.beginPath();fc.arc(c.x,c.y,38,0,7);fc.stroke();
+    fc.strokeStyle='#ffd23f';fc.shadowColor='#ffd23f';fc.shadowBlur=14;
+    fc.beginPath();fc.arc(c.x,c.y,38,-Math.PI/2,-Math.PI/2+k*Math.PI*2);fc.stroke();fc.shadowBlur=0;
+  }
+}
+
+/* ---------- gesture reading ---------- */
+function classify(P){
+  const size=dist(P[0],P[9])||1;
+  const ext=(tip,pip)=>dist(P[0],P[tip])>dist(P[0],P[pip])*1.1&&dist(P[tip],P[pip])>size*0.25;
+  const i=ext(8,6),m=ext(12,10),r=ext(16,14),k=ext(20,18);
+  const pinch=dist(P[4],P[8])<size*0.38;
+  if(i&&m&&r&&k&&!pinch)return 'palm';
+  if(pinch)return 'pinch';
+  if(i&&!m&&!r&&!k)return 'draw';
+  if(!i&&!m&&!r&&!k)return 'fist';
+  return 'hover';
+}
+function onHand(lms,now){
+  if(!lms){
+    lostFrames++;
+    if(lostFrames>4){hand=null;gesture='none';pendG=null;palmT=0;end('hand');setMode('idle','Show your hand')}
+    return;
+  }
+  lostFrames=0;
+  const P=lms.map(toScreen);
+  const tip={x:fX.f(P[8].x,now),y:fY.f(P[8].y,now)};
+  hand={pts:P,tip};
+  const g=classify(P);
+  /* a gesture must hold for 2 frames before it counts, so the pen does not flicker */
+  if(g!==gesture){if(g===pendG)pendN++;else{pendG=g;pendN=1}
+    if(pendN>=2){gesture=g;pendG=null;if(g==='palm'){palmT=now}else{palmT=0;palmArmed=true}}}
+  if(gesture==='draw'){extend(tip);setMode('draw','Drawing')}
+  else{end('hand');
+    if(gesture==='palm'){
+      if(palmArmed&&palmT&&now-palmT>2000){clearAll();palmArmed=false;palmT=0}
+      setMode('clear',palmArmed?'Hold to clear':'Pen up');
+    }else setMode('up','Pen up');
+  }
+}
+
+/* ---------- main loop ---------- */
+function loop(now){
+  requestAnimationFrame(loop);
+  if(S.source==='camera'&&landmarker&&video.readyState>=2&&video.currentTime!==lastVT&&now-lastDetect>=gapMs){
+    lastVT=video.currentTime;lastDetect=now;
+    const t0=performance.now();
+    let res=null;try{res=landmarker.detectForVideo(video,now)}catch(e){}
+    const took=performance.now()-t0;detectMs=detectMs*.9+took*.1;
+    /* on slow phones, track a little less often so the screen stays smooth */
+    gapMs=detectMs>28?50:detectMs>18?33:0;
+    onHand(res&&res.landmarks&&res.landmarks[0],now);
+  }
+  renderFx(now);
+}
+requestAnimationFrame(loop);
+
+/* ---------- camera and model ---------- */
+async function loadModel(onProg){
+  let vision;
+  try{vision=await import(VISION+'/vision_bundle.mjs')}catch(e){vision=await import(VISION+'/+esm')}
+  onProg(40);
+  const files=await vision.FilesetResolver.forVisionTasks(VISION+'/wasm');
+  onProg(65);
+  const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.6,minHandPresenceConfidence:.6,minTrackingConfidence:.5});
+  let lm;
+  try{lm=await vision.HandLandmarker.createFromOptions(files,o('GPU'))}
+  catch(e){lm=await vision.HandLandmarker.createFromOptions(files,o('CPU'))}
+  onProg(100);return lm;
+}
+const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+function camError(e){
+  const n=e&&e.name||'';
+  if(n==='NotAllowedError'||n==='SecurityError'||n==='PermissionDeniedError'){
+    return inFrame
+      ?'This preview window blocks the camera. Open Air Ink from its own web link to use live tracking, or draw with touch below.'
+      :'Camera access is off. Tap the lock or camera icon next to the web address, allow Camera, then tap Start camera again.';
+  }
+  if(n==='NotFoundError'||n==='OverconstrainedError')return 'No camera was found on this device.';
+  if(n==='NotReadableError'||n==='AbortError')return 'The camera is busy in another app. Close that app and try again.';
+  return 'The camera could not start. Reload the page and try again.';
+}
+async function openCamera(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:S.facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
+  video.srcObject=stream;video.classList.toggle('mirror',S.facing==='user');
+  await video.play();video.classList.add('on');lastVT=-1;
+}
+async function start(){
+  const btn=$('start');
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    msg(inFrame?'This preview window blocks the camera. Open Air Ink from its own web link to use live tracking, or draw with touch below.':'The camera only works when this page is opened from a secure https link.');return;
+  }
+  btn.disabled=true;btn.textContent='Starting camera…';msg('');
+  $('bar').hidden=false;$('barFill').style.width='8%';
+  if(!loadingModel)loadingModel=loadModel(v=>$('barFill').style.width=v+'%');
+  try{await openCamera()}
+  catch(e){msg(camError(e));btn.disabled=false;btn.textContent='Start camera';$('bar').hidden=true;return}
+  btn.textContent='Loading hand tracking…';
+  try{landmarker=await loadingModel}
+  catch(e){loadingModel=null;msg('Hand tracking could not load. Check your internet connection and try again.');btn.disabled=false;btn.textContent='Try again';$('bar').hidden=true;return}
+  S.source='camera';$('intro').hidden=true;stage.classList.add('dim');
+  setMode('idle','Show your hand');toast('Raise your index finger to draw');
+  try{await navigator.wakeLock.request('screen')}catch(e){}
+}
+function touchOnly(){S.source='touch';$('intro').hidden=true;setMode('up','Touch to draw');toast('Drag your finger on the screen to draw')}
+
+/* touch or mouse drawing works in both modes */
+stage.addEventListener('pointerdown',e=>{stage.setPointerCapture(e.pointerId);begin({x:e.clientX,y:e.clientY},'touch');if(S.source==='touch')setMode('draw','Drawing')});
+stage.addEventListener('pointermove',e=>{if(cur&&cur.src==='touch'&&e.buttons)extend({x:e.clientX,y:e.clientY},'touch')});
+const up=()=>{end('touch');if(S.source==='touch')setMode('up','Touch to draw')};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+
+/* ---------- controls ---------- */
+$('fxList').innerHTML=EFFECTS.map(([k,n])=>'<button data-k="'+k+'" aria-pressed="'+(k===S.effect)+'"><span style="'+swatchCss(k)+'"></span>'+n+'</button>').join('');
+function swatchCss(k){
+  if(k==='rainbow')return 'background:conic-gradient(#ff2e7e,#ffd23f,#7dff6b,#5ee0ff,#b06bff,#ff2e7e)';
+  if(k==='neon')return 'background:#fff;box-shadow:0 0 0 3px #ff2e7e,0 0 10px #ff2e7e';
+  if(k==='spark')return 'background:radial-gradient(#fff 20%,#ffd23f 40%,transparent 70%)';
+  if(k==='trail')return 'background:linear-gradient(90deg,transparent,#5ee0ff)';
+  return 'background:#dff1f7';
+}
+$('fxList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.effect=b.dataset.k;
+  for(const x of $('fxList').children)x.setAttribute('aria-pressed',x===b);
+  $('swatches').classList.toggle('off',S.effect==='rainbow')});
+$('swatches').innerHTML=COLORS.map(c=>'<button data-c="'+c+'" aria-label="Colour '+c+'" aria-pressed="'+(c===S.color)+'" style="background:'+c+';color:'+c+'"></button>').join('');
+$('swatches').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.color=b.dataset.c;
+  for(const x of $('swatches').children)x.setAttribute('aria-pressed',x===b)});
+$('size').addEventListener('input',e=>{S.size=+e.target.value;$('sizeOut').textContent=S.size});
+$('undo').addEventListener('click',undo);
+$('clear').addEventListener('click',clearAll);
+$('skel').addEventListener('click',()=>{S.skel=!S.skel;$('skel').setAttribute('aria-pressed',S.skel)});
+$('flip').addEventListener('click',async()=>{
+  if(S.source!=='camera'){toast('Start the camera first');return}
+  S.facing=S.facing==='user'?'environment':'user';
+  try{await openCamera();toast(S.facing==='user'?'Front camera':'Back camera')}
+  catch(e){S.facing=S.facing==='user'?'environment':'user';toast('This device has only one camera');try{await openCamera()}catch(_){}}
+});
+$('save').addEventListener('click',()=>{
+  if(inFrame){toast('Saving works when Air Ink is opened from its own link');return}
+  try{
+    const c=document.createElement('canvas');c.width=ink.width;c.height=ink.height;const x=c.getContext('2d');
+    if(video.classList.contains('on')&&video.videoWidth){
+      const vw=video.videoWidth,vh=video.videoHeight,s=Math.max(c.width/vw,c.height/vh),dw=vw*s,dh=vh*s;
+      x.save();if(S.facing==='user'){x.translate(c.width,0);x.scale(-1,1)}
+      x.filter='brightness(.55)';x.drawImage(video,(c.width-dw)/2,(c.height-dh)/2,dw,dh);x.restore();
+    }else{x.fillStyle='#06222e';x.fillRect(0,0,c.width,c.height)}
+    x.drawImage(ink,0,0);
+    c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='air-ink-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Picture saved')},'image/png');
+  }catch(e){toast('Saving is not allowed here')}
+});
+$('start').addEventListener('click',start);
+$('touch').addEventListener('click',touchOnly);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo()}});
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&S.source==='camera'){try{await navigator.wakeLock.request('screen')}catch(e){}}});
+
+resize();
+}
+</script>
+</body>
+</html>
