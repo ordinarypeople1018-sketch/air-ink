@@ -86,6 +86,15 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-o
 #msg.show{display:block}
 .bar{height:4px;border-radius:4px;background:rgba(223,241,247,.12);overflow:hidden;margin-top:10px}
 .bar i{display:block;height:100%;width:0;background:#5ee0ff;transition:width .3s}
+#trk{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 118px);transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;border-radius:14px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);font-size:13px;max-width:calc(100% - 32px)}
+#trk[hidden]{display:none}
+#trk .tb{width:70px;height:4px;border-radius:4px;background:rgba(223,241,247,.14);overflow:hidden;flex:none}
+#trk .tb i{display:block;height:100%;width:0;background:#5ee0ff;transition:width .3s}
+#trk.err{border-color:rgba(255,46,126,.55)}
+#trk.err .tb{display:none}
+#trk button{padding:6px 12px;border-radius:10px;background:var(--pink);color:#fff;font-weight:600;font-size:13px}
+#trk button[hidden]{display:none}
+#msg b{display:block;margin-bottom:2px}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translate(-50%,-10px);padding:10px 16px;border-radius:12px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:6;max-width:calc(100% - 32px);text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -141,6 +150,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-o
     <div class="priv"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4 3 7.5 7 9 4-1.5 7-5 7-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Everything runs on this device. Your camera video is never uploaded. Recordings save only to your phone.</span></div>
   </div>
 </div>
+<div id="trk" role="status" hidden><span id="trkText">Loading hand tracking</span><span class="tb"><i id="trkFill"></i></span><button id="trkRetry" hidden>Retry</button></div>
 <div id="toast" role="status"></div>
 
 <script type="module">
@@ -148,6 +158,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-o
 const VER='0.10.14';
 const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@'+VER;
 const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+/* the tracking files are also hosted next to this page, so they load from the same fast site and stay saved on the phone */
+const LOCAL='./mp/'+VER;
+const SIZES={'vision_wasm_internal.wasm':9423986,'vision_wasm_nosimd_internal.wasm':9294247,'hand_landmarker.task':7819105};
+const CACHE='air-ink-tracking-'+VER;
 const MODES=[['line','Line'],['fill','Fill'],['hands','Hand shape']];
 const EFFECTS=[['holo','Holo','#ff2e7e'],['hatch','Hatch','#2f5bff'],['halftone','Halftone','#ff2e7e'],['neon','Neon','#ff2e7e'],['rainbow','Rainbow','#ff2e7e'],['spark','Sparkle','#ffd23f'],['trail','Light trail','#5ee0ff'],['solid','Solid','#ffffff']];
 const PATTERNED=['holo','hatch','halftone'];
@@ -641,55 +655,136 @@ function stopRec(){
 }
 
 /* ---------- camera and model ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const abs=u=>new URL(u,location.href).href;
+const mb=b=>(b/1048576).toFixed(b<10485760?1:0);
+/* download one file with progress; uses the phone's saved copy when there is one; gives up only when no data arrives for 30 s */
+async function getBytes(urls,expect,onBytes){
+  let last;
+  for(const u of urls){
+    const url=abs(u);
+    try{
+      let c=null;try{c=await caches.open(CACHE)}catch(e){}
+      if(c){const hit=await c.match(url);if(hit){const b=new Uint8Array(await hit.arrayBuffer());onBytes(expect);return b}}
+      const ac=new AbortController();let stall=setTimeout(()=>ac.abort(),30000);
+      try{
+        const res=await fetch(url,{signal:ac.signal,cache:'force-cache'});
+        if(!res.ok)throw new Error('HTTP '+res.status);
+        const parts=[];let got=0;
+        if(res.body&&res.body.getReader){
+          const rd=res.body.getReader();
+          for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;onBytes(Math.min(got,expect));clearTimeout(stall);stall=setTimeout(()=>ac.abort(),30000)}
+        }else{const b=new Uint8Array(await res.arrayBuffer());parts.push(b);got=b.length}
+        const b=new Uint8Array(got);let o=0;for(const p of parts){b.set(p,o);o+=p.length}
+        if(got<1000)throw new Error('file too small');
+        if(c)c.put(url,new Response(b,{headers:{'content-type':'application/octet-stream'}})).catch(()=>{});
+        onBytes(expect);return b;
+      }finally{clearTimeout(stall)}
+    }catch(e){last=e;onBytes(0)}
+  }
+  throw last||new Error('download failed');
+}
 async function loadModel(onProg){
-  let vision;
-  try{vision=await import(VISION+'/vision_bundle.mjs')}catch(e){vision=await import(VISION+'/+esm')}
-  onProg(40);
-  const files=await vision.FilesetResolver.forVisionTasks(VISION+'/wasm');
-  onProg(65);
-  const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.55,minHandPresenceConfidence:.55,minTrackingConfidence:.5});
+  let vision,base=LOCAL;
+  try{vision=await import(LOCAL+'/vision_bundle.mjs')}
+  catch(e){base=VISION;try{vision=await import(VISION+'/vision_bundle.mjs')}catch(_){vision=await import(VISION+'/+esm')}}
+  const files=await vision.FilesetResolver.forVisionTasks(abs(base)+'/wasm');
+  const wname=files.wasmBinaryPath.split('/').pop();
+  const altBase=base===LOCAL?VISION:LOCAL;
+  const wExp=SIZES[wname]||9.4e6,mExp=SIZES['hand_landmarker.task'],total=wExp+mExp;
+  let wGot=0,mGot=0;const tell=()=>onProg(wGot+mGot,total);tell();
+  const [wasm,model]=await Promise.all([
+    getBytes([files.wasmBinaryPath,altBase+'/wasm/'+wname],wExp,n=>{wGot=n;tell()}),
+    getBytes([LOCAL+'/hand_landmarker.task',MODEL],mExp,n=>{mGot=n;tell()})
+  ]);
+  files.wasmBinaryPath=URL.createObjectURL(new Blob([wasm],{type:'application/wasm'}));
+  const o=d=>({baseOptions:{modelAssetBuffer:model.slice(),delegate:d},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.55,minHandPresenceConfidence:.55,minTrackingConfidence:.5});
   let lm;
   try{lm=await vision.HandLandmarker.createFromOptions(files,o('GPU'))}
   catch(e){lm=await vision.HandLandmarker.createFromOptions(files,o('CPU'))}
-  onProg(100);return lm;
+  return lm;
 }
+function trk(text,frac,err){
+  const el=$('trk');el.hidden=false;el.classList.toggle('err',!!err);
+  $('trkText').textContent=text;$('trkRetry').hidden=!err;
+  if(frac!=null)$('trkFill').style.width=Math.round(frac*100)+'%';
+}
+function ensureModel(){
+  if(landmarker||loadingModel||inFrame)return;
+  trk('Loading hand tracking',0);
+  const t0=performance.now();
+  loadingModel=loadModel((got,total)=>{
+    const f=got/total;$('barFill').style.width=Math.max(4,f*100)+'%';
+    trk(f>=1?'Starting hand tracking':'Loading hand tracking '+mb(got)+' of '+mb(total)+' MB',f);
+  }).then(lm=>{
+    landmarker=lm;$('trk').hidden=true;
+    if(S.source==='camera')toast(S.mode==='hands'?'Tracking on. Hold up both hands and spread your thumbs and index fingers':'Tracking on. Raise your index finger to draw');
+  }).catch(e=>{
+    loadingModel=null;console.warn(e);
+    trk('Hand tracking did not load. Check your internet and retry',null,true);
+  });
+}
+$('trkRetry').addEventListener('click',ensureModel);
 const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 const FRAME_MSG='This preview window blocks the camera. Open Air Ink from its own web link to use live tracking, or draw with touch below.';
+const DENIED=['NotAllowedError','SecurityError','PermissionDeniedError'];
 function camError(e){
   const n=e&&e.name||'';
-  if(n==='NotAllowedError'||n==='SecurityError'||n==='PermissionDeniedError')
-    return inFrame?FRAME_MSG:'Camera access is off. Tap the lock or camera icon next to the web address, allow Camera, then tap Start camera again.';
+  if(DENIED.includes(n))
+    return inFrame?FRAME_MSG:'Camera access is blocked. Tap the icon to the left of the web address, open Permissions, set Camera to Allow, then tap Try again.';
   if(n==='NotFoundError'||n==='OverconstrainedError')return 'No camera was found on this device.';
-  if(n==='NotReadableError'||n==='AbortError')return 'The camera is busy in another app. Close that app and try again.';
-  return 'The camera could not start. Reload the page and try again.';
+  if(n==='NotReadableError'||n==='AbortError'||n==='TrackStartError')return 'The camera is busy in another app. Close that app and tap Try again.';
+  return 'The camera could not start. Tap Try again, or reload the page.';
 }
-async function openCamera(){
-  if(stream)stream.getTracks().forEach(t=>t.stop());
-  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:S.facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
-  video.srcObject=stream;video.classList.toggle('mirror',S.facing==='user');
-  await video.play();video.classList.add('on');lastVT=-1;
+/* ask with ideal settings first, then simpler ones, so older phones still get a picture */
+async function getStream(){
+  const tries=[{facingMode:S.facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}},{facingMode:S.facing},true];
+  let err;
+  for(const v of tries){
+    try{return await navigator.mediaDevices.getUserMedia({audio:false,video:v})}
+    catch(e){err=e;if(DENIED.includes(e.name))throw e}
+  }
+  throw err;
 }
+/* show the picture as soon as it exists, without waiting on play() forever */
+async function attach(s){
+  if(stream&&stream!==s)stream.getTracks().forEach(t=>t.stop());
+  stream=s;video.muted=true;video.srcObject=s;video.classList.toggle('mirror',S.facing==='user');
+  const p=video.play();if(p&&p.catch)p.catch(()=>{});
+  await Promise.race([p,new Promise(r=>video.addEventListener('loadeddata',r,{once:true})),sleep(3000)]).catch(()=>{});
+  video.classList.add('on');lastVT=-1;
+  if(video.paused)toast('Tap the screen to start the video');
+}
+async function openCamera(){await attach(await getStream())}
+let camGen=0;
 async function start(){
   const btn=$('start');
   if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-    msg(inFrame?FRAME_MSG:'The camera only works when this page is opened from a secure https link.');return;
+    msg(inFrame?FRAME_MSG:'The camera only works when this page is opened from a secure https link. Try opening it in Chrome.');return;
   }
+  const gen=++camGen;
   btn.disabled=true;btn.textContent='Starting camera…';msg('');
-  $('bar').hidden=false;$('barFill').style.width='8%';
-  if(!loadingModel)loadingModel=loadModel(v=>$('barFill').style.width=v+'%');
-  try{await openCamera()}
-  catch(e){msg(camError(e));btn.disabled=false;btn.textContent='Start camera';$('bar').hidden=true;return}
-  btn.textContent='Loading hand tracking…';
-  try{landmarker=await loadingModel}
-  catch(e){loadingModel=null;msg('Hand tracking could not load. Check your internet connection and try again.');btn.disabled=false;btn.textContent='Try again';$('bar').hidden=true;return}
-  S.source='camera';$('intro').hidden=true;stage.classList.add('dim');
-  toast(S.mode==='hands'?'Hold up both hands and spread your thumbs and index fingers':'Raise your index finger to draw');
-  try{await navigator.wakeLock.request('screen')}catch(e){}
+  $('bar').hidden=false;$('barFill').style.width='4%';
+  ensureModel();
+  const slow=setTimeout(()=>{if(gen===camGen)msg('Waiting for the camera. If a pop-up asks to use your camera, tap Allow. If you see no pop-up, tap the icon to the left of the web address and allow Camera.')},6000);
+  const hard=setTimeout(()=>{if(gen===camGen){btn.disabled=false;btn.textContent='Try again';msg('The camera did not answer. Allow Camera for this site (tap the icon to the left of the web address), then tap Try again. If it still sticks, open the link in Chrome.')}},20000);
+  let s;
+  try{s=await getStream()}
+  catch(e){clearTimeout(slow);clearTimeout(hard);if(gen===camGen){msg(camError(e));btn.disabled=false;btn.textContent='Try again'}return}
+  clearTimeout(slow);clearTimeout(hard);
+  if(S.source==='camera'||S.source==='touch'){s.getTracks().forEach(t=>t.stop());return}
+  await attach(s);
+  S.source='camera';$('intro').hidden=true;msg('');stage.classList.add('dim');
+  btn.disabled=false;btn.textContent='Start camera';
+  if(landmarker)toast(S.mode==='hands'?'Hold up both hands and spread your thumbs and index fingers':'Raise your index finger to draw');
+  else toast('Camera on. Hand tracking appears when it finishes loading');
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
 }
 function touchOnly(){S.source='touch';$('intro').hidden=true;setMode('up','Touch to draw');if(S.mode==='hands')pickMode('line');toast('Drag your finger on the screen to draw')}
 
 /* touch or mouse drawing works in every mode */
 stage.addEventListener('pointerdown',e=>{stage.setPointerCapture(e.pointerId);
+  if(S.source==='camera'&&video.paused){const p=video.play();if(p&&p.catch)p.catch(()=>{})}
   const m=S.mode;if(m==='hands')S.mode='line';begin({x:e.clientX,y:e.clientY},'touch');S.mode=m;
   if(S.source==='touch')setMode('draw','Drawing')});
 stage.addEventListener('pointermove',e=>{if(cur&&cur.src==='touch'&&e.buttons)extend({x:e.clientX,y:e.clientY},'touch')});

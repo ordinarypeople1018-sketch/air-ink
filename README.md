@@ -15,3 +15,7 @@ Hand tracking runs in your browser with MediaPipe. The camera video never leaves
 - Three modes: Line, Fill (lift your finger to close and fill the shape) and Hand shape (a live shape between your fingers, or between both hands; tap Stamp to keep it)
 - Pattern styles: holographic rainbow, blue diagonal hatch, red halftone dots, plus neon, rainbow, sparkle, light trail and solid
 - Two-hand tracking, video recording (up to 60 seconds) and photo capture
+
+## Tracking files
+
+The `mp/` folder holds Google's MediaPipe Tasks Vision 0.10.14 library, its WebAssembly files and the hand landmarker model (Apache License 2.0), copied unchanged. They load from the same site as the page, and the phone keeps a saved copy after the first load, so later starts are quick. If they can't load, the page falls back to the public CDN copies.
