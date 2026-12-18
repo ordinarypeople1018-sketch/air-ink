@@ -78,7 +78,7 @@ Found under **More**. The face is tracked live and the effect follows it.
 
 ### If the camera does not start
 - Tap the icon to the left of the web address, open **Permissions**, set **Camera** to **Allow**, then tap **Try again**.
-- Close any other app that is using the camera.
+- Close any other app, or other Air Ink tab, that is using the camera. Air Ink lets go of the camera when you switch away from it, and reconnects by itself if the picture stops.
 - If you opened the link inside another app, open it in Chrome instead.
 
 ---

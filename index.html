@@ -227,7 +227,7 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 const rnd=(a,b)=>a+Math.random()*(b-a);
 let toastT;
-function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2000)}
+function toast(t,ms){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),ms||2000)}
 function setMode(m,t){const el=$('mode');if(el.dataset.m!==m)el.dataset.m=m;const s=$('modeText');if(s.textContent!==t)s.textContent=t}
 function msg(t){const el=$('msg');el.textContent=t;el.className=t?'show':''}
 function rgba(hex,a){const n=parseInt(hex.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')'}
@@ -737,6 +737,10 @@ function onHands(list,now){
 /* ---------- main loop ---------- */
 function loop(now){
   requestAnimationFrame(loop);
+  if(S.source==='camera'&&!camAway){
+    if(video.currentTime!==loop.vt){loop.vt=video.currentTime;camSeen=now;if(camTries&&now-camFixT>10000)camTries=0}
+    else if(camSeen&&now-camSeen>4000&&!camBusy&&!recOn&&!video.paused)camRestart();
+  }
   if(S.source==='camera'&&landmarker&&video.readyState>=2&&video.currentTime!==lastVT&&now-lastDetect>=gapMs){
     lastVT=video.currentTime;lastDetect=now;
     const t0=performance.now();let res=null;
@@ -1002,7 +1006,23 @@ async function attach(s){
   video.classList.add('on');lastVT=-1;
   if(video.paused)toast('Tap the screen to start the video');
 }
-async function openCamera(){await attach(await getStream())}
+async function openCamera(){const s=await getStream();await attach(s);watchTracks(s);camSeen=performance.now();camTries=0}
+/* the camera can be taken by another tab or app while Air Ink is open.
+   let it go when the page is hidden, and get it back (or say why not) when the picture stops */
+let camSeen=0,camTries=0,camBusy=false,camAway=false,camFixT=0;
+const CAM_LOST='The camera stopped sending a picture. It may be open in another tab or app. Close other Air Ink tabs, then tap the switch-camera button to try again.';
+function watchTracks(s){for(const t of s.getVideoTracks())t.addEventListener('ended',()=>{if(stream===s)camRestart()})}
+function releaseCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null}}
+async function camRestart(){
+  if(camBusy||S.source!=='camera'||document.visibilityState!=='visible')return;
+  camBusy=true;
+  if(camTries>=2){camBusy=false;toast(CAM_LOST,7000);camSeen=performance.now()+20000;return}
+  camTries++;camFixT=performance.now();toast('Reconnecting the camera…',2500);
+  const keep=camTries;
+  try{releaseCam();await openCamera();camTries=keep}
+  catch(e){toast(camError(e),7000)}
+  camSeen=performance.now();camBusy=false;
+}
 let camGen=0;
 async function start(){
   const btn=$('start');
@@ -1020,7 +1040,7 @@ async function start(){
   catch(e){clearTimeout(slow);clearTimeout(hard);if(gen===camGen){msg(camError(e));btn.disabled=false;btn.textContent='Try again'}return}
   clearTimeout(slow);clearTimeout(hard);
   if(S.source==='camera'||S.source==='touch'){s.getTracks().forEach(t=>t.stop());return}
-  await attach(s);
+  await attach(s);watchTracks(s);camSeen=performance.now();camTries=0;
   S.source='camera';$('intro').hidden=true;msg('');stage.classList.add('dim');legend();
   if(S.face!=='off')ensureFace();
   btn.disabled=false;btn.textContent='Start camera';
@@ -1100,6 +1120,7 @@ tog('hud','hud');tog('skel','skel');
 $('ui').addEventListener('click',()=>{if(!$('sheet').hidden)closeSheet();const on=$('dock').classList.toggle('hide');$('ui').setAttribute('aria-pressed',!on);legend();if(on)toast('Tap the menu button to bring the controls back')});
 $('flip').addEventListener('click',async()=>{
   if(S.source!=='camera'){toast('Start the camera first');return}
+  camTries=0;
   S.facing=S.facing==='user'?'environment':'user';
   try{await openCamera();toast(S.facing==='user'?'Front camera':'Back camera')}
   catch(e){S.facing=S.facing==='user'?'environment':'user';toast('This device has only one camera');try{await openCamera()}catch(_){}}
@@ -1120,7 +1141,16 @@ $('save').addEventListener('click',()=>{
 $('start').addEventListener('click',start);
 $('touch').addEventListener('click',touchOnly);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden){closeSheet();return}if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo()}else if(e.key===' '&&S.mode==='hands'){e.preventDefault();stamp()}});
-document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&S.source==='camera'){try{await navigator.wakeLock.request('screen')}catch(e){}}else if(recOn)stopRec()});
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState==='visible'&&S.source==='camera'){
+    if(camAway){camAway=false;camTries=0;try{await openCamera()}catch(e){toast(camError(e),7000)}}
+    try{await navigator.wakeLock.request('screen')}catch(e){}
+  }else if(document.visibilityState!=='visible'){
+    if(recOn)stopRec();
+    /* free the camera so another tab or app can use it, and so this tab gets it back cleanly */
+    if(S.source==='camera'){releaseCam();camAway=true}
+  }
+});
 
 resize();
 }
