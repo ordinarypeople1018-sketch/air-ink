@@ -172,13 +172,16 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-o
   <div><i>🤏</i><span>Quick pinch<small>next colour</small></span></div>
   <div><i>✊</i><span>Hold a fist<small>undo</small></span></div>
   <div><i>✋</i><span>Hold open hand<small>clear all</small></span></div>
+  <div><i>🏹</i><span>Pinch, pull, let go<small>shoot an arrow</small></span></div>
 </div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-label="Effects and settings">
   <div class="sh-head"><span>Effects and settings</span><button id="sheetClose" aria-label="Close">✕</button></div>
   <div class="sh-sec"><span>Face effect</span><div class="fx" id="faceList" role="group" aria-label="Face effect"></div><p class="sh-note">Blur, Mosaic and Redact hide your face. Shades and Visor stick to your face as you move.</p></div>
   <div class="sh-sec"><span>Tracking display theme</span><div class="fx" id="themeList" role="group" aria-label="Tracking display theme"></div></div>
   <div class="sh-sec"><span>Gesture shortcuts</span><div class="fx" id="gestList" role="group" aria-label="Gesture shortcuts"><button data-k="on" aria-pressed="true">On</button><button data-k="off" aria-pressed="false">Off</button></div>
-    <ul class="gl"><li><i>✌️</i>Hold two fingers up: next brush</li><li><i>🤏</i>Quick pinch: next colour</li><li><i>✊</i>Hold a fist: undo</li><li><i>✋</i>Hold an open hand: clear all</li></ul></div>
+    <ul class="gl"><li><i>✌️</i>Hold two fingers up: next brush</li><li><i>🤏</i>Quick pinch: next colour</li><li><i>✊</i>Hold a fist: undo</li><li><i>✋</i>Hold an open hand: clear all</li><li><i>🏹</i>Pinch near your other hand, pull back and let go: shoot an arrow</li></ul></div>
+  <div class="sh-sec"><span>Hand shape</span><div class="fx" id="depthList" role="group" aria-label="Hand shape depth"><button data-k="flat" aria-pressed="true">Flat</button><button data-k="cube" aria-pressed="false">3D cube</button></div>
+    <p class="sh-note">Every raised fingertip of both hands becomes a corner, so you can make squares, triangles, arrows or stars. 3D cube gives the shape depth.</p></div>
 </div>
 <div id="trk" role="status" hidden><span id="trkText">Loading hand tracking</span><span class="tb"><i id="trkFill"></i></span><button id="trkRetry" hidden>Retry</button></div>
 <div id="toast" role="status"></div>
@@ -218,7 +221,7 @@ const LOCK=[0,4,8,12,16,20,5,9,13,17,2,6,10];
 const $=id=>document.getElementById(id);
 const stage=$('stage'),video=$('cam'),ink=$('ink'),fx=$('fx'),faceC=$('face');
 const ic=ink.getContext('2d'),fc=fx.getContext('2d'),xc=faceC.getContext('2d');
-const S={mode:'hands',effect:'holo',color:'#ff2e7e',size:12,hud:true,skel:false,facing:'user',source:null,picked:false,theme:'scifi',face:'off',gest:true};
+const S={mode:'hands',effect:'holo',color:'#ff2e7e',size:12,hud:true,skel:false,facing:'user',source:null,picked:false,theme:'scifi',face:'off',gest:true,cube:false};
 let W=0,H=0,DPR=1,stream=null,landmarker=null,loadingModel=null;
 let undoStack=[],strokes=[],cur=null,ghosts=[],parts=[],hands=[],tracked=[],hid=0;
 let lastVT=-1,lastDetect=0,detectMs=0,gapMs=0;
@@ -443,8 +446,23 @@ function drawLens(ctx,st,P,t){
   else if(e==='rainbow'||PATTERNED.includes(e)||e==='solid'){ctx.shadowColor='#fff';ctx.shadowBlur=10;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=1.8;ctx.stroke()}
   else{ctx.shadowColor=st.c;ctx.shadowBlur=20;ctx.strokeStyle=st.c;ctx.lineWidth=4;ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=1.4;ctx.stroke()}
 }
+/* 3D cube: a back face pushed up and to the right, joined to the front by edges */
+function drawCube(ctx,st,P,alpha){
+  let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p.x*q.y-q.x*p.y}
+  const d=Math.max(14,Math.sqrt(Math.abs(a)/2)*.38),ox=d*.75,oy=-d,B=P.map(p=>({x:p.x+ox,y:p.y+oy}));
+  const col=(st.e==='rainbow'||st.e==='holo')?'#ffffff':st.c;
+  ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.lineJoin='round';
+  for(let i=0;i<P.length;i++){const j=(i+1)%P.length;
+    ctx.beginPath();ctx.moveTo(P[i].x,P[i].y);ctx.lineTo(P[j].x,P[j].y);ctx.lineTo(B[j].x,B[j].y);ctx.lineTo(B[i].x,B[i].y);ctx.closePath();
+    ctx.fillStyle=rgba(col,.1+.08*(i%2));ctx.fill()}
+  ctx.setLineDash([5,5]);ctx.strokeStyle=rgba(col,.7);ctx.lineWidth=1.4;polyPath(ctx,B,false);ctx.stroke();ctx.setLineDash([]);
+  ctx.shadowColor=col;ctx.shadowBlur=10;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=1.6;ctx.beginPath();
+  for(let i=0;i<P.length;i++){ctx.moveTo(P[i].x,P[i].y);ctx.lineTo(B[i].x,B[i].y)}ctx.stroke();
+  ctx.restore();
+}
 function drawFill(ctx,st,P,alpha,t){
   if(P.length<3)return;
+  if(st.cube)drawCube(ctx,st,P,alpha);
   ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.lineJoin='round';
   polyPath(ctx,P,st.smooth);
   const e=st.e,ang=Math.atan2(P[1].y-P[0].y,P[1].x-P[0].x)*180/Math.PI;
@@ -522,7 +540,7 @@ function clearAll(){
 }
 function stamp(){
   if(!shapeS){toast('Show your hands to make a shape first');return}
-  const st=newItem('fill','stamp');st.smooth=false;st.p=shapeS.map(q=>({x:q.x/W,y:q.y/H}));
+  const st=newItem('fill','stamp');st.smooth=false;st.cube=S.cube;st.p=shapeS.map(q=>({x:q.x/W,y:q.y/H}));
   if(isGhost(st.e))st.e='neon';
   commit(st);if(!liveLens(st))drawFill(ic,st,shapeS);flash=performance.now();toast('Shape stamped');
 }
@@ -680,21 +698,46 @@ function hud(now){
 }
 
 /* ---------- live hand shape ---------- */
+/* every raised fingertip (thumb included) becomes a corner of the shape */
+const TIPPIP=[[4,2],[8,6],[12,10],[16,14],[20,18]];
+function fingerPts(hd){
+  const P=hd.pts,st=hd.st,size=dist(P[0],P[9])||1;st.ext=st.ext||{};const out=[];
+  for(const [tip,pip] of TIPPIP){
+    const r=tip===4?dist(P[4],P[5])/(size*.55):dist(P[0],P[tip])/(dist(P[0],P[pip])*1.1);
+    const on=st.ext[tip]?r>.95:r>1.08;st.ext[tip]=on;
+    if(on)out.push({k:hd.id+':'+tip,x:P[tip].x,y:P[tip].y});
+  }
+  return out;
+}
 function targetShape(){
   if(!hands.length)return null;
+  let pts=[];for(const hd of hands)pts=pts.concat(fingerPts(hd));
+  if(pts.length>=3){
+    /* put the corners in order around their middle */
+    const c=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,y:a.y+p.y/pts.length}),{x:0,y:0});
+    pts.sort((a,b)=>Math.atan2(a.y-c.y,a.x-c.x)-Math.atan2(b.y-c.y,b.x-c.x));
+    return pts;
+  }
+  return oldShape();
+}
+function oldShape(){
   if(hands.length>=2){
     const [A,B]=[...hands].sort((a,b)=>a.pts[8].x-b.pts[8].x);
-    return [A.pts[8],B.pts[8],B.pts[4],A.pts[4]];
+    return [A.pts[8],B.pts[8],B.pts[4],A.pts[4]].map((p,i)=>({k:'o'+i,x:p.x,y:p.y}));
   }
   const P=hands[0].pts,dx=P[8].x-P[5].x,dy=P[8].y-P[5].y;
-  return [P[4],P[8],{x:P[8].x+dx*1.6,y:P[8].y+dy*1.6}];
+  return [P[4],P[8],{x:P[8].x+dx*1.6,y:P[8].y+dy*1.6}].map((p,i)=>({k:'p'+i,x:p.x,y:p.y}));
 }
+let shapeM={};
 function liveShape(now){
-  const tg=S.mode==='hands'?targetShape():null;
-  if(!tg){shapeS=null;echoes=[];return}
-  if(!shapeS||shapeS.length!==tg.length)shapeS=tg.map(p=>({x:p.x,y:p.y}));
-  else for(let i=0;i<tg.length;i++){shapeS[i].x+=(tg[i].x-shapeS[i].x)*.6;shapeS[i].y+=(tg[i].y-shapeS[i].y)*.6}
-  const st={e:isGhost(S.effect)?'neon':S.effect,c:S.color,s:S.size,h:0,smooth:false};
+  const tg=S.mode==='hands'&&!bow.on?targetShape():null;
+  if(!tg){shapeS=null;shapeM={};echoes=[];return}
+  /* each corner glides to its fingertip, so the shape moves smoothly */
+  const M={};
+  for(const p of tg){const o=shapeM[p.k];M[p.k]=o?{x:o.x+(p.x-o.x)*.6,y:o.y+(p.y-o.y)*.6}:{x:p.x,y:p.y}}
+  if(shapeS&&shapeS.length!==tg.length)echoes=[];
+  shapeM=M;shapeS=tg.map(p=>M[p.k]);
+  const st={e:isGhost(S.effect)?'neon':S.effect,c:S.color,s:S.size,h:0,smooth:false,cube:S.cube};
   const n=camLive()?(isGhost(S.effect)?3:1):isGhost(S.effect)?7:3;
   if(now-lastEcho>45){lastEcho=now;echoes.unshift(shapeS.map(p=>({x:p.x,y:p.y})));if(echoes.length>n)echoes.length=n}
   for(let i=echoes.length-1;i>=1;i--)drawFill(fc,st,echoes[i],(S.effect==='trail'?.5:.22)*(1-i/(n+1)),now);
@@ -702,6 +745,64 @@ function liveShape(now){
   if(S.effect==='spark'&&Math.random()<.7)for(const p of shapeS)burst(p,1,S.color);
   if(PFX.includes(S.effect)){for(const p of shapeS)emit(p,S.effect,S.color,S.effect==='fire'?2:1);if(S.effect==='bolt'&&Math.random()<.3)fork(shapeS[Math.floor(Math.random()*shapeS.length)],S.color)}
   if(now-flash<260){fc.globalAlpha=1-(now-flash)/260;fc.fillStyle='#fff';polyPath(fc,shapeS);fc.fill();fc.globalAlpha=1}
+}
+
+/* ---------- bow and arrow: pinch near your other hand, pull back, let go ---------- */
+const bow={on:false,id:null,t0:0,pp:null,bc:null,size:0,pull:0},arrows=[];
+function bowUpdate(now){
+  if(!S.gest||S.source!=='camera'){bow.on=false;return}
+  const pinching=hands.find(h=>h.st.g==='pinch'),two=hands.length>=2;
+  if(!bow.on){
+    if(!two||!pinching)return;
+    const other=hands.find(h=>h!==pinching),P=pinching.pts,pp=mid(P[4],P[8]),bc=other.pts[9],size=dist(other.pts[0],other.pts[9])||1;
+    if(dist(pp,bc)<size*2.2){bow.on=true;bow.id=pinching.id;bow.t0=now}
+    return;
+  }
+  const pul=hands.find(h=>h.id===bow.id),other=hands.find(h=>h.id!==bow.id);
+  if(pul&&other&&pul.st.g==='pinch'){
+    const P=pul.pts;bow.pp=mid(P[4],P[8]);bow.bc=other.pts[9];bow.size=dist(other.pts[0],other.pts[9])||1;bow.pull=dist(bow.pp,bow.bc);return;
+  }
+  /* let go: shoot if it was pulled back far enough */
+  if(bow.pp&&bow.bc&&bow.pull>bow.size*1.1&&now-bow.t0>180){
+    const dx=bow.bc.x-bow.pp.x,dy=bow.bc.y-bow.pp.y,L=Math.hypot(dx,dy)||1,v=Math.min(55,12+bow.pull*.09);
+    const col=(S.effect==='rainbow'||S.effect==='holo')?'#ffffff':S.color;
+    arrows.push({x:bow.bc.x,y:bow.bc.y,vx:dx/L*v,vy:dy/L*v,c:col,tr:[]});burst(bow.bc,14,col);
+    if(pul)pul.st.shot=true;
+  }
+  bow.on=false;bow.pp=bow.bc=null;bow.pull=0;
+}
+function arrowHead(ctx,x,y,ang,L,col){
+  ctx.save();ctx.translate(x,y);ctx.rotate(ang);ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=14;
+  ctx.beginPath();ctx.moveTo(L,0);ctx.lineTo(-L*.4,L*.55);ctx.lineTo(-L*.15,0);ctx.lineTo(-L*.4,-L*.55);ctx.closePath();ctx.fill();
+  ctx.shadowBlur=0;ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(L*.7,0);ctx.lineTo(-L*.05,L*.2);ctx.lineTo(-L*.05,-L*.2);ctx.closePath();ctx.fill();ctx.restore();
+}
+function drawBow(now){
+  if(bow.on&&bow.pp&&bow.bc){
+    const {pp,bc,size}=bow,dx=bc.x-pp.x,dy=bc.y-pp.y,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy,ny=ux,R=size*1.5;
+    const col=(S.effect==='rainbow'||S.effect==='holo')?'#ffffff':S.color,e1={x:bc.x+nx*R-ux*size*.3,y:bc.y+ny*R-uy*size*.3},e2={x:bc.x-nx*R-ux*size*.3,y:bc.y-ny*R-uy*size*.3};
+    const pw=Math.min(1,(bow.pull-size*1.1)/(size*2));
+    fc.save();fc.lineCap='round';
+    fc.shadowColor=col;fc.shadowBlur=16;fc.strokeStyle=col;fc.lineWidth=5;fc.beginPath();fc.moveTo(e1.x,e1.y);fc.quadraticCurveTo(bc.x+ux*size*.9,bc.y+uy*size*.9,e2.x,e2.y);fc.stroke();
+    fc.shadowBlur=0;fc.strokeStyle='rgba(255,255,255,.85)';fc.lineWidth=1.4;fc.beginPath();fc.moveTo(e1.x,e1.y);fc.lineTo(pp.x,pp.y);fc.lineTo(e2.x,e2.y);fc.stroke();
+    const tip={x:bc.x+ux*size*1.1,y:bc.y+uy*size*1.1};
+    fc.strokeStyle='#fff';fc.lineWidth=3;fc.shadowColor=col;fc.shadowBlur=pw>0?10+pw*20:4;fc.beginPath();fc.moveTo(pp.x,pp.y);fc.lineTo(tip.x,tip.y);fc.stroke();
+    arrowHead(fc,tip.x,tip.y,Math.atan2(uy,ux),14,col);
+    if(pw>0&&Math.random()<pw)burst(pp,1,col);
+    fc.restore();
+  }
+  for(const a of arrows){
+    a.tr.push({x:a.x,y:a.y});if(a.tr.length>14)a.tr.shift();
+    a.x+=a.vx;a.y+=a.vy;a.vy+=.18;
+    fc.save();fc.lineCap='round';
+    for(let i=1;i<a.tr.length;i++){const k=i/a.tr.length;fc.globalAlpha=k;fc.strokeStyle=a.c;fc.shadowColor=a.c;fc.shadowBlur=12;fc.lineWidth=2+k*5;
+      fc.beginPath();fc.moveTo(a.tr[i-1].x,a.tr[i-1].y);fc.lineTo(a.tr[i].x,a.tr[i].y);fc.stroke()}
+    fc.globalAlpha=1;const ang=Math.atan2(a.vy,a.vx);
+    fc.strokeStyle='#fff';fc.lineWidth=3;fc.beginPath();fc.moveTo(a.x-Math.cos(ang)*40,a.y-Math.sin(ang)*40);fc.lineTo(a.x,a.y);fc.stroke();
+    arrowHead(fc,a.x,a.y,ang,16,a.c);fc.restore();
+    if(Math.random()<.6)emit({x:a.x,y:a.y},'ember',a.c,1);
+    if(a.x<-60||a.x>W+60||a.y<-60||a.y>H+60){a.done=true;burst({x:Math.max(0,Math.min(W,a.x)),y:Math.max(0,Math.min(H,a.y))},18,a.c)}
+  }
+  for(let i=arrows.length-1;i>=0;i--)if(arrows[i].done)arrows.splice(i,1);
 }
 
 /* ---------- per-frame drawing ---------- */
@@ -728,6 +829,7 @@ function renderFx(now){
   liveShape(now);
   /* keep the particle brush alive while the fingertip is held still */
   if(cur&&cur.pk&&cur.p.length){const p=px(cur.p[cur.p.length-1]);emit(p,cur.pk,cur.c,cur.pk==='fire'?2:1);if(cur.pk==='bolt'&&Math.random()<.35)fork(p,cur.c)}
+  drawBow(now);
   stepParts();
   if(S.hud&&S.source==='camera')hud(now);
   for(const hd of hands){
@@ -779,7 +881,8 @@ function newState(){return {fx:new OneEuro(),fy:new OneEuro(),g:'none',pend:null
 const HOLD_FIST=900,HOLD_TWO=550,PINCH_TAP=450;
 function shortcuts(hd,prev,now){
   const st=hd.st;
-  if(prev==='pinch'&&st.g!=='pinch'&&now-st.gT0<PINCH_TAP&&S.mode!=='hands')nextColor();
+  if(st.g==='pinch')st.shot=false;
+  if(prev==='pinch'&&st.g!=='pinch'&&now-st.gT0<PINCH_TAP&&S.mode!=='hands'&&!st.shot&&!bow.on)nextColor();
   if(st.fired)return;
   if(st.g==='fist'&&now-st.gT>HOLD_FIST){st.fired=true;undo();toast('Undo')}
   else if(st.g==='two'&&now-st.gT>HOLD_TWO){st.fired=true;nextEffect()}
@@ -808,7 +911,7 @@ function onHands(list,now){
         if(S.gest)shortcuts(hd,prev,now)}}
     if(S.gest)shortcuts(hd,null,now);
     if(S.mode==='hands'){if(cur&&cur.src===hd.id)end(hd.id);continue}
-    if(st.g==='draw'&&(!cur||cur.src===hd.id)){extend(hd.tip,hd.id);status=['draw','Drawing']}
+    if(st.g==='draw'&&!bow.on&&(!cur||cur.src===hd.id)){extend(hd.tip,hd.id);status=['draw','Drawing']}
     else{
       if(cur&&cur.src===hd.id)end(hd.id);
       if(st.g==='palm'){
@@ -817,6 +920,7 @@ function onHands(list,now){
       }
     }
   }
+  bowUpdate(now);if(bow.on)status=['shape','Aiming… let go to shoot'];
   if(!recOn)setMode(status[0],status[1]);
 }
 
@@ -1190,6 +1294,7 @@ $('faceList').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('themeList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.theme=b.dataset.k;press($('themeList'),b);
   if(!S.hud){S.hud=true;$('hud').setAttribute('aria-pressed','true')}});
 $('gestList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.gest=b.dataset.k==='on';press($('gestList'),b);legend()});
+$('depthList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.cube=b.dataset.k==='cube';press($('depthList'),b);toast(S.cube?'Hand shapes are now 3D cubes':'Hand shapes are flat')});
 function legend(){$('legend').classList.toggle('show',S.source==='camera'&&S.gest&&!$('dock').classList.contains('hide')&&$('sheet').hidden)}
 $('more').addEventListener('click',()=>{$('sheet').hidden=false;$('dock').style.visibility='hidden';legend()});
 const closeSheet=()=>{$('sheet').hidden=true;$('dock').style.visibility='';legend()};

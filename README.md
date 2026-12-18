@@ -26,7 +26,7 @@
 | --- | --- |
 | **Line** | Draws a stroke wherever your index finger goes |
 | **Fill** | Draws a shape; lift your finger and it closes and fills |
-| **Hand shape** | A live shape stretches between your thumbs and index fingers (or one hand's fingertips). Tap **Stamp** to keep it |
+| **Hand shape** | Every raised fingertip of both hands becomes a corner of a live shape, so you can make squares, triangles, arrows or stars. Turn on **3D cube** under **More** to give it depth. Tap **Stamp** to keep it |
 
 ### Brushes
 - **Pattern fills:** Holographic rainbow, blue diagonal Hatch and red Halftone dots, pinned to the shape so they move with your hands
@@ -46,6 +46,7 @@ Control the app without touching the screen. A small guide on the left of the sc
 | Quick pinch (🤏) | Next colour |
 | Hold a fist (✊) | Undo |
 | Hold an open hand still for 2 seconds (✋) | Clear all (Undo brings it back) |
+| Pinch near your other hand, pull back and let go (🏹) | Shoot a glowing arrow, like a bow |
 
 Shortcuts can be turned off under **More**.
 
