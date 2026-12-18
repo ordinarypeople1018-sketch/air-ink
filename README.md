@@ -46,8 +46,18 @@ Control the app without touching the screen. A small guide on the left of the sc
 | Quick pinch (🤏) | Next colour |
 | Hold a fist (✊) | Undo |
 | Hold an open hand still for 2 seconds (✋) | Clear all (Undo brings it back) |
+| Claw hand: all five fingers curled like holding a ball (🔥) | Fireball in that hand |
 
 Shortcuts can be turned off under **More**.
+
+### Fire hands
+Curl all five fingers as if you are holding a ball, with your palm towards the camera. A fireball lights up in that hand and follows it as you move, with small flames on each fingertip and sparks rising off it.
+
+- Works with one hand or both hands at once.
+- With both hands in the claw pose, a stream of fire joins the two fireballs.
+- The pose is read in 3D, so it is not mixed up with the open hand (clear all), the fist (undo) or a pinch.
+- Fire shows up in recordings and photos.
+- Turn it on or off under **More** → **Fire hands**.
 
 ### Face effects
 Found under **More**. The face is tracked live and the effect follows it.

@@ -32,6 +32,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-o
 .chip[data-m=up] b{background:#5ee0ff}
 .chip[data-m=shape] b{background:#b06bff;box-shadow:0 0 10px #b06bff}
 .chip[data-m=clear] b{background:#ffd23f}
+.chip[data-m=fire] b{background:#ff7a2e;box-shadow:0 0 12px #ff7a2e}
 .chip.rec{background:rgba(255,46,126,.25);border-color:var(--pink)}
 .chip.rec b{background:#ff2e2e;box-shadow:0 0 10px #ff2e2e;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.25}}
@@ -172,6 +173,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-o
   <div><i>🤏</i><span>Quick pinch<small>next colour</small></span></div>
   <div><i>✊</i><span>Hold a fist<small>undo</small></span></div>
   <div><i>✋</i><span>Hold open hand<small>clear all</small></span></div>
+  <div><i>🔥</i><span>Claw hand<small>fireball</small></span></div>
 </div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-label="Effects and settings">
   <div class="sh-head"><span>Effects and settings</span><button id="sheetClose" aria-label="Close">✕</button></div>
@@ -179,6 +181,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-o
   <div class="sh-sec"><span>Tracking display theme</span><div class="fx" id="themeList" role="group" aria-label="Tracking display theme"></div></div>
   <div class="sh-sec"><span>Gesture shortcuts</span><div class="fx" id="gestList" role="group" aria-label="Gesture shortcuts"><button data-k="on" aria-pressed="true">On</button><button data-k="off" aria-pressed="false">Off</button></div>
     <ul class="gl"><li><i>✌️</i>Hold two fingers up: next brush</li><li><i>🤏</i>Quick pinch: next colour</li><li><i>✊</i>Hold a fist: undo</li><li><i>✋</i>Hold an open hand: clear all</li></ul></div>
+  <div class="sh-sec"><span>Fire hands</span><div class="fx" id="fireList" role="group" aria-label="Fire hands"><button data-k="on" aria-pressed="true">On</button><button data-k="off" aria-pressed="false">Off</button></div>
+    <p class="sh-note">Curl all five fingers like you are holding a ball, palm towards the camera. A fireball lights up in that hand and follows it. Do it with both hands to join them with a stream of fire.</p></div>
 </div>
 <div id="trk" role="status" hidden><span id="trkText">Loading hand tracking</span><span class="tb"><i id="trkFill"></i></span><button id="trkRetry" hidden>Retry</button></div>
 <div id="toast" role="status"></div>
@@ -215,7 +219,7 @@ const LOCK=[0,4,8,12,16,20,5,9,13,17,2,6,10];
 const $=id=>document.getElementById(id);
 const stage=$('stage'),video=$('cam'),ink=$('ink'),fx=$('fx'),faceC=$('face');
 const ic=ink.getContext('2d'),fc=fx.getContext('2d'),xc=faceC.getContext('2d');
-const S={mode:'hands',effect:'holo',color:'#ff2e7e',size:12,hud:true,skel:false,facing:'user',source:null,picked:false,theme:'scifi',face:'off',gest:true};
+const S={mode:'hands',effect:'holo',color:'#ff2e7e',size:12,hud:true,skel:false,facing:'user',source:null,picked:false,theme:'scifi',face:'off',gest:true,fire:true};
 let W=0,H=0,DPR=1,stream=null,landmarker=null,loadingModel=null;
 let undoStack=[],strokes=[],cur=null,ghosts=[],parts=[],hands=[],tracked=[],hid=0;
 let lastVT=-1,lastDetect=0,detectMs=0,gapMs=0;
@@ -445,6 +449,45 @@ function stamp(){
 }
 let flash=0;
 
+/* ---------- fire hands ---------- */
+const FIRE='#ff7a2e';
+function blaze(x,y,R,n,up){
+  for(let i=0;i<n;i++){const a=Math.random()*6.283,o=Math.sqrt(Math.random())*R*.45;
+    parts.push({k:'fire',x:x+Math.cos(a)*o,y:y+Math.sin(a)*o*.7,vx:rnd(-.6,.6)*R/40,vy:-rnd(.6,2.2)*(up||1)*R/40,life:1,dec:rnd(.028,.05),r:R*rnd(.22,.42),c:FIRE})}
+}
+function fireHands(now){
+  const lit=[];
+  for(const hd of hands){
+    const st=hd.st,on=S.fire&&st.g==='claw';
+    st.heat=on?Math.min(1,st.heat+.12):Math.max(0,st.heat-.06);
+    if(st.heat<=0)continue;
+    const P=hd.pts,palm=[0,5,9,13,17].reduce((a,i)=>({x:a.x+P[i].x/5,y:a.y+P[i].y/5}),{x:0,y:0}),
+      tips=[8,12,16,20].reduce((a,i)=>({x:a.x+P[i].x/4,y:a.y+P[i].y/4}),{x:0,y:0}),
+      c={x:palm.x*.45+tips.x*.55,y:palm.y*.45+tips.y*.55},h=st.heat,
+      R=Math.max(26,Math.min(160,dist(P[0],P[9])*.6))*(.55+.45*h),fl=1+.09*Math.sin(now/45)+.06*Math.sin(now/23+1.7);
+    /* glowing core under the flames */
+    fc.save();fc.globalCompositeOperation='lighter';
+    const g=fc.createRadialGradient(c.x,c.y,0,c.x,c.y,R*1.6*fl);
+    g.addColorStop(0,'rgba(255,246,214,'+.95*h+')');g.addColorStop(.28,'rgba(255,184,70,'+.75*h+')');
+    g.addColorStop(.6,'rgba(255,90,20,'+.35*h+')');g.addColorStop(1,'rgba(255,40,0,0)');
+    fc.fillStyle=g;fc.beginPath();fc.arc(c.x,c.y,R*1.6*fl,0,7);fc.fill();fc.restore();
+    blaze(c.x,c.y,R,Math.round(5*h));
+    /* little flames on each fingertip */
+    if(h>.5)for(const i of [4,8,12,16,20])if(Math.random()<.6)blaze(P[i].x,P[i].y,R*.32,1,1.3);
+    if(Math.random()<.4*h)emit({x:c.x+rnd(-R,R)*.4,y:c.y},'ember','#ffd23f',1);
+    lit.push({c,R,h});
+  }
+  /* both hands on fire: a stream of flame joins them */
+  if(lit.length>=2){
+    const [a,b]=lit,d=dist(a.c,b.c),h=Math.min(a.h,b.h);
+    if(h>.5&&d<Math.max(W,H)*.9){
+      const n=Math.min(14,Math.round(d/28)),R=Math.min(a.R,b.R)*.5,nx=-(b.c.y-a.c.y)/(d||1),ny=(b.c.x-a.c.x)/(d||1);
+      for(let i=1;i<n;i++){const t=i/n,w=Math.sin(t*Math.PI)*Math.sin(now/90+t*9)*R*.6;
+        blaze(a.c.x+(b.c.x-a.c.x)*t+nx*w,a.c.y+(b.c.y-a.c.y)*t+ny*w,R,Math.random()<.7?1:2,.7)}
+    }
+  }
+}
+
 /* ---------- particles ---------- */
 function emit(p,kind,col,n){
   for(let i=0;i<n;i++){
@@ -455,7 +498,7 @@ function emit(p,kind,col,n){
     else{const a=Math.random()*Math.PI*2,v=rnd(3,8);q={k:'bolt',x:p.x,y:p.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,dec:rnd(.07,.13),r:1.3,c:col}}
     parts.push(q);
   }
-  if(parts.length>700)parts.splice(0,parts.length-700);
+  if(parts.length>1100)parts.splice(0,parts.length-1100);
 }
 function stepParts(){
   for(const q of parts){
@@ -646,6 +689,7 @@ function renderFx(now){
   liveShape(now);
   /* keep the particle brush alive while the fingertip is held still */
   if(cur&&cur.pk&&cur.p.length){const p=px(cur.p[cur.p.length-1]);emit(p,cur.pk,cur.c,cur.pk==='fire'?2:1);if(cur.pk==='bolt'&&Math.random()<.35)fork(p,cur.c)}
+  fireHands(now);
   stepParts();
   if(S.hud&&S.source==='camera')hud(now);
   for(const hd of hands){
@@ -682,7 +726,21 @@ function renderFx(now){
 }
 
 /* ---------- gesture reading ---------- */
-function classify(P){
+/* claw: all four fingers half curled and spread, tips well away from the palm, like holding a ball.
+   read from MediaPipe's 3D world points so it works whichever way the hand faces */
+const v3=(a,b)=>[b.x-a.x,b.y-a.y,b.z-a.z],d3=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
+function bend(a,b,c){const u=v3(a,b),v=v3(b,c),l=Math.hypot(...u)*Math.hypot(...v)||1;return Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])/l)))*57.3}
+function isClaw(L){
+  if(!L||L.length<21)return false;
+  const size=d3(L[0],L[9])||1;
+  const F=[[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
+  let sum=0,reach=0;
+  for(const [m,p,d,t] of F){const b=bend(L[m],L[p],L[d])+bend(L[p],L[d],L[t]);if(b<28||b>175)return false;sum+=b;reach+=d3(L[0],L[t])/size}
+  const mean=sum/4;reach/=4;
+  return mean>=50&&mean<=155&&reach>1.12&&d3(L[8],L[20])>size*.55&&d3(L[4],L[8])>size*.22&&d3(L[4],L[0])>size*.75;
+}
+function classify(P,L){
+  if(S.fire&&isClaw(L))return 'claw';
   const size=dist(P[0],P[9])||1;
   const ext=(tip,pip)=>dist(P[0],P[tip])>dist(P[0],P[pip])*1.1&&dist(P[tip],P[pip])>size*.25;
   const i=ext(8,6),m=ext(12,10),r=ext(16,14),k=ext(20,18),pinch=dist(P[4],P[8])<size*.38;
@@ -693,7 +751,7 @@ function classify(P){
   if(!i&&!m&&!r&&!k)return 'fist';
   return 'hover';
 }
-function newState(){return {fx:new OneEuro(),fy:new OneEuro(),g:'none',pend:null,n:0,palmT:0,armed:true,gT:0,fired:false}}
+function newState(){return {fx:new OneEuro(),fy:new OneEuro(),g:'none',pend:null,n:0,palmT:0,armed:true,gT:0,fired:false,heat:0}}
 const HOLD_FIST=900,HOLD_TWO=550,PINCH_TAP=450;
 function shortcuts(hd,prev,now){
   const st=hd.st;
@@ -702,16 +760,16 @@ function shortcuts(hd,prev,now){
   if(st.g==='fist'&&now-st.gT>HOLD_FIST){st.fired=true;undo();toast('Undo')}
   else if(st.g==='two'&&now-st.gT>HOLD_TWO){st.fired=true;nextEffect()}
 }
-function onHands(list,now){
+function onHands(list,now,worlds){
   /* keep each hand's identity by matching it to the nearest wrist from the last frame */
   const free=[...tracked],out=[];
-  for(const lms of list){
-    const P=lms.map(toScreen);let best=null,bd=1e9;
+  for(let li=0;li<list.length;li++){
+    const lms=list[li],P=lms.map(toScreen);let best=null,bd=1e9;
     for(const t of free){const d=dist(t.wrist,P[0]);if(d<bd){bd=d;best=t}}
     let t;
     if(best&&bd<Math.max(W,H)*.3){t=best;free.splice(free.indexOf(best),1)}
     else t={id:'h'+(++hid),st:newState(),lost:0,box:null};
-    t.lost=0;t.speed=t.wrist?dist(t.wrist,P[0]):0;t.wrist=P[0];t.pts=P;
+    t.lost=0;t.speed=t.wrist?dist(t.wrist,P[0]):0;t.wrist=P[0];t.pts=P;t.wl=worlds&&worlds[li];
     t.tip={x:t.st.fx.f(P[8].x,now),y:t.st.fy.f(P[8].y,now)};
     out.push(t);
   }
@@ -720,11 +778,12 @@ function onHands(list,now){
   hands=out;
   let status=hands.length?(S.mode==='hands'?['shape',hands.length>1?'Shaping':'Add your other hand']:['up','Pen up']):['idle',S.mode==='hands'?'Show both hands':'Show your hand'];
   for(const hd of hands){
-    const st=hd.st,g=classify(hd.pts);
+    const st=hd.st,g=classify(hd.pts,hd.wl);
     if(g!==st.g){if(g===st.pend)st.n++;else{st.pend=g;st.n=1}
       if(st.n>=2){const prev=st.g;st.gT0=st.gT;st.g=g;st.gT=now;st.fired=false;st.pend=null;if(g==='palm')st.palmT=now;else{st.palmT=0;st.armed=true}
         if(S.gest)shortcuts(hd,prev,now)}}
     if(S.gest)shortcuts(hd,null,now);
+    if(st.g==='claw'&&status[0]!=='draw')status=['fire','Fire'];
     if(S.mode==='hands'){if(cur&&cur.src===hd.id)end(hd.id);continue}
     if(st.g==='draw'&&(!cur||cur.src===hd.id)){extend(hd.tip,hd.id);status=['draw','Drawing']}
     else{
@@ -747,7 +806,7 @@ function loop(now){
     try{res=landmarker.detectForVideo(video,now)}catch(e){}
     detectMs=detectMs*.9+(performance.now()-t0)*.1;
     gapMs=detectMs>30?50:detectMs>20?33:0;
-    onHands((res&&res.landmarks)||[],now);
+    onHands((res&&res.landmarks)||[],now,res&&res.worldLandmarks);
   }
   if(S.source==='camera'&&faceDet&&S.face!=='off'&&video.readyState>=2&&video.currentTime!==lastFVT&&now-lastFace>=70){
     lastFVT=video.currentTime;lastFace=now;let r=null;
@@ -1088,6 +1147,7 @@ $('faceList').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('themeList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.theme=b.dataset.k;press($('themeList'),b);
   if(!S.hud){S.hud=true;$('hud').setAttribute('aria-pressed','true')}});
 $('gestList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.gest=b.dataset.k==='on';press($('gestList'),b);legend()});
+$('fireList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.fire=b.dataset.k==='on';press($('fireList'),b);toast(S.fire?'Fire hands on':'Fire hands off')});
 function legend(){$('legend').classList.toggle('show',S.source==='camera'&&S.gest&&!$('dock').classList.contains('hide')&&$('sheet').hidden)}
 $('more').addEventListener('click',()=>{$('sheet').hidden=false;$('dock').style.visibility='hidden';legend()});
 const closeSheet=()=>{$('sheet').hidden=true;$('dock').style.visibility='';legend()};
