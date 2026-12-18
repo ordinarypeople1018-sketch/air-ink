@@ -50,6 +50,20 @@ Control the app without touching the screen. A small guide on the left of the sc
 
 Shortcuts can be turned off under **More**.
 
+### Voice commands
+
+Tap the 🎤 button at the top, then say what you want. Air Ink keeps listening until you tap it again.
+
+| Say | What happens |
+|---|---|
+| A brush: *fire*, *lightning*, *smoke*, *embers*, *sparkle*, *neon*, *rainbow*, *holo*, *hatch*, *halftone*, *dots*, *heat*, *negative*, *blue tone*, *light trail*, *solid* | Switches to that brush |
+| A colour: *pink*, *blue*, *cyan*, *green*, *yellow*, *purple*, *orange*, *white* | Changes the colour |
+| *line*, *fill*, *hand shape* | Changes the drawing mode |
+| *undo*, *clear*, *stamp*, *photo*, *record*, *stop* | Does that action |
+| *flip camera*, *cube*, *flat* | Switches camera, or turns the 3D cube on or off |
+
+Voice commands work in Chrome and need an internet connection.
+
 ### Face effects
 Found under **More**. The face is tracked live and the effect follows it.
 - **Blur:** softly blurs the face
@@ -89,6 +103,7 @@ Found under **More**. The face is tracked live and the effect follows it.
 
 - All hand and face tracking runs **inside your browser, on your device**.
 - The camera video is **never uploaded** to any server.
+- Voice commands are off until you tap the mic. While they are on, Chrome sends what you say to Google's speech service to turn it into words.
 - Recordings and photos save only to your device.
 - There are no accounts, no analytics and no ads. The page only downloads its own files, the tracking models and its fonts (Google Fonts).
 
