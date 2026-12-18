@@ -599,21 +599,45 @@ function stamp(){
 let flash=0;
 
 /* ---------- particles ---------- */
+/* realistic fire: soft glowing sprites in a heat colour ramp, an updraft that swirls, smoke and flying sparks */
+const fireSpr=new Map();let smokeSpr=null;
+function blob(rgb,a0,size){
+  const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d'),h=size/2;
+  const gr=g.createRadialGradient(h,h,0,h,h,h),k='rgba('+rgb[0]+','+rgb[1]+','+rgb[2]+',';
+  gr.addColorStop(0,k+a0+')');gr.addColorStop(.3,k+(a0*.7)+')');gr.addColorStop(.62,k+(a0*.22)+')');gr.addColorStop(1,k+'0)');
+  g.fillStyle=gr;g.fillRect(0,0,size,size);return c;
+}
+function fireSprites(col){
+  if(!/^#[0-9a-f]{6}$/i.test(col))col='#ff7a2e';
+  let s=fireSpr.get(col);if(s)return s;
+  const c=hex3(col),lerp=(a,b,t)=>a.map((v,i)=>Math.round(v+(b[i]-v)*t)),dk=(a,f)=>a.map((v,i)=>Math.round(v*f[i]));
+  s=[lerp(c,[255,236,150],.75),lerp(c,[255,190,70],.55),c,dk(c,[.72,.34,.2]),dk(c,[.36,.12,.08])].map(rgb=>blob(rgb,1,64));
+  fireSpr.set(col,s);return s;
+}
+function smokeSprite(){return smokeSpr||(smokeSpr=blob([46,42,40],.85,48))}
 function emit(p,kind,col,n){
   for(let i=0;i<n;i++){
     let q;
-    if(kind==='fire')q={k:kind,x:p.x+rnd(-5,5),y:p.y+rnd(-5,5),vx:rnd(-.8,.8),vy:rnd(-3.4,-1.2),life:1,dec:rnd(.03,.055),r:rnd(4,10)*(S.size/12+.4),c:col};
+    if(kind==='fire'){
+      const z=S.size/12+.4,sp=7*z,x=p.x+rnd(-sp,sp),e=Math.abs(x-p.x)/sp;
+      /* the edges of a flame cool first, so it narrows into a tongue */
+      q={k:'fire',x,y:p.y+rnd(-3,4),cx:p.x,vx:rnd(-.5,.5),vy:rnd(-3.6,-1.6),life:1,dec:rnd(.011,.019)+e*.012,r:rnd(6,12)*z,c:col,ph:Math.random()*6.3,w:rnd(.7,1.4)};
+      const d=Math.random();
+      if(d<.07)parts.push({k:'ember',x,y:p.y-rnd(0,12),vx:rnd(-1,1),vy:rnd(-3.2,-1.4),life:1,dec:rnd(.009,.018),r:rnd(.8,1.9),c:'#ffc266',ph:Math.random()*6});
+      else if(d<.2)parts.push({k:'fsmoke',x:x+rnd(-4,4),y:p.y-rnd(26,60)*z,vx:rnd(-.3,.3),vy:rnd(-1.3,-.6),life:1,dec:rnd(.011,.019),r:rnd(7,13)*z,ph:Math.random()*6,c:'#2e2a28'});
+    }
     else if(kind==='ember')q={k:kind,x:p.x+rnd(-7,7),y:p.y+rnd(-7,7),vx:rnd(-.7,.7),vy:rnd(-1.6,-.3),life:1,dec:rnd(.006,.014),r:rnd(.8,2.4),c:col,ph:Math.random()*6};
     else if(kind==='smoke')q={k:kind,x:p.x+rnd(-6,6),y:p.y+rnd(-6,6),vx:rnd(-.5,.5),vy:rnd(-1.1,-.3),life:1,dec:rnd(.01,.018),r:rnd(5,10)*(S.size/12+.5),c:col};
     else{const a=Math.random()*Math.PI*2,v=rnd(3,8);q={k:'bolt',x:p.x,y:p.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,dec:rnd(.07,.13),r:1.3,c:col}}
     parts.push(q);
   }
-  if(parts.length>700)parts.splice(0,parts.length-700);
+  if(parts.length>900)parts.splice(0,parts.length-900);
 }
 function stepParts(){
   for(const q of parts){
     const k=q.k;
-    if(k==='fire'){q.vx*=.96;q.vy-=.035;q.r*=.975}
+    if(k==='fire'){q.ph+=.13*q.w;q.vx+=Math.sin(q.ph+q.y*.017)*.1+(q.cx-q.x)*.007;q.vx*=.95;q.vy=q.vy*.985-.06;q.r*=.985}
+    else if(k==='fsmoke'){q.ph+=.06;q.vx+=Math.sin(q.ph)*.03;q.vx*=.985;q.r+=.32}
     else if(k==='ember'){q.ph+=.15;q.vx+=Math.sin(q.ph)*.05;q.vy-=.004}
     else if(k==='smoke'){q.vx*=.98;q.vy*=.99;q.r+=.45}
     else if(k==='bolt'){q.vx*=.88;q.vy*=.88}
@@ -622,16 +646,27 @@ function stepParts(){
   }
   parts=parts.filter(q=>q.life>0);
   /* smoke first, softly, then everything that glows */
-  for(const q of parts)if(q.k==='smoke'){fc.globalAlpha=.16*q.life;fc.fillStyle=q.c;fc.beginPath();fc.arc(q.x,q.y,q.r,0,7);fc.fill()}
+  for(const q of parts){
+    if(q.k==='smoke'){fc.globalAlpha=.16*q.life;fc.fillStyle=q.c;fc.beginPath();fc.arc(q.x,q.y,q.r,0,7);fc.fill()}
+    else if(q.k==='fsmoke'){fc.globalAlpha=Math.min(.34,q.life*.5)*Math.min(1,(1-q.life)*6+.2);const d=q.r*2.4;fc.drawImage(smokeSprite(),q.x-d/2,q.y-d/2,d,d)}
+  }
+  let gx=0,gy=0,gn=0,gcol=null;
   fc.globalCompositeOperation='lighter';
   for(const q of parts){
     const k=q.k;
-    if(k==='smoke')continue;
-    if(k==='fire'){fc.globalAlpha=Math.min(1,q.life*1.1);fc.fillStyle=q.life>.72?'#fff1c4':q.life>.38?q.c:'#7a1a04';fc.beginPath();fc.arc(q.x,q.y,Math.max(.5,q.r),0,7);fc.fill()}
+    if(k==='smoke'||k==='fsmoke')continue;
+    if(k==='fire'){
+      const L=q.life,i=L>.9?0:L>.66?1:L>.38?2:L>.17?3:4,spr=fireSprites(q.c);
+      fc.globalAlpha=Math.min(1,L*2.2)*(.36+.08*Math.sin(q.ph*2.3))*(i===0?.7:1);
+      const w=q.r*2.7,h=q.r*3.7;fc.drawImage(spr[i],q.x-w/2,q.y-h*.55,w,h);
+      if(i===0){gx+=q.x;gy+=q.y;gn++;gcol=spr[2]}
+    }
     else if(k==='ember'){fc.globalAlpha=q.life*(.55+.45*Math.sin(q.ph*3));fc.fillStyle=q.c;fc.beginPath();fc.arc(q.x,q.y,q.r,0,7);fc.fill()}
     else if(k==='bolt'){fc.globalAlpha=q.life;fc.strokeStyle=q.life>.5?'#ffffff':q.c;fc.lineWidth=1.3;fc.beginPath();fc.moveTo(q.x,q.y);fc.lineTo(q.x-q.vx*2.2,q.y-q.vy*2.2);fc.stroke()}
     else{fc.globalAlpha=q.life;fc.fillStyle=q.c;fc.beginPath();fc.arc(q.x,q.y,q.r,0,7);fc.fill()}
   }
+  /* the fire lights up the air around it, and the light flickers */
+  if(gn>2){const d=Math.min(420,150+gn*9);fc.globalAlpha=Math.min(.3,.07+gn*.006)*(.8+.2*Math.sin(performance.now()/55)+Math.random()*.08);fc.drawImage(gcol,gx/gn-d/2,gy/gn-d/2,d,d)}
   fc.globalCompositeOperation='source-over';fc.globalAlpha=1;
 }
 /* a lightning brush throws short forks from the fingertip */
