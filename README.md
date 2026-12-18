@@ -26,12 +26,12 @@
 | --- | --- |
 | **Line** | Draws a stroke wherever your index finger goes |
 | **Fill** | Draws a shape; lift your finger and it closes and fills |
-| **Hand shape** | Every raised fingertip of both hands becomes a corner of a live shape, so you can make squares, triangles, arrows or stars. Turn on **3D cube** under **More** to give it depth. Tap **Stamp** to keep it |
+| **Hand shape** | Pinch both hands shut to make a glowing string, then open your thumbs and index fingers to stretch it into a window. Stretch it past half the screen and the effect fills the whole screen; pinch both hands shut again to close it. Under **More**, switch corners to **Every finger** to use each raised fingertip, so you can make squares, triangles, arrows or stars, and turn on **3D cube** for depth. Tap **Stamp** to keep it |
 
 ### Brushes
 - **Pattern fills:** Holographic rainbow, blue diagonal Hatch and red Halftone dots, pinned to the shape so they move with your hands
 - **Glow brushes:** Neon, Rainbow, Sparkle, Light trail and Solid
-- **See-through shapes:** with the camera on, every shape shows you through it, styled by the brush: rainbow colours, holographic shimmer, hatch lines, halftone dots, or a tint in your chosen colour. The Dot lens brush turns what is behind the shape into glowing halftone dots. Shapes stay live while you move, and a hidden face stays hidden inside them
+- **See-through shapes:** with the camera on, every shape shows you through it, styled by the brush: rainbow colours, holographic shimmer, hatch lines, halftone dots, or a tint in your chosen colour. The Dot lens brush turns what is behind the shape into glowing halftone dots. Heat, Negative and Blue tone recolour you like a heat map, a photo negative or a blue filter, and with two hands the window splits corner to corner into two looks. Each time you open the string, these three take turns. Shapes stay live while you move, and a hidden face stays hidden inside them
 - **Particle trails:** Fire, Lightning, Smoke and Embers that glow, fade and throw particles from your fingertip
 - Eight colours and an adjustable brush size
 

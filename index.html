@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#06222e">
 <title>Air Ink</title>
-<meta name="claude:search" content="A live camera effects app that tracks both hands and lets you paint in the air with your index finger or stretch patterned shapes between your fingertips. A cinematic tracking display locks onto your hands with corner-bracket boxes, x and y readouts and dashed links, like a motion-tracking reel effect. Brushes include neon, hatch stripes, holographic, halftone dots, rainbow, sparkle and light trails, and it can record a video of the result.">
+<meta name="claude:search" content="A live camera effects app that tracks both hands and lets you paint in the air with your index finger or stretch patterned shapes between your fingertips. A cinematic tracking display locks onto your hands with corner-bracket boxes and dashed links, like a motion-tracking reel effect. Brushes include neon, hatch stripes, holographic, halftone dots, rainbow, sparkle and light trails, and it can record a video of the result.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -180,8 +180,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-o
   <div class="sh-sec"><span>Tracking display theme</span><div class="fx" id="themeList" role="group" aria-label="Tracking display theme"></div></div>
   <div class="sh-sec"><span>Gesture shortcuts</span><div class="fx" id="gestList" role="group" aria-label="Gesture shortcuts"><button data-k="on" aria-pressed="true">On</button><button data-k="off" aria-pressed="false">Off</button></div>
     <ul class="gl"><li><i>✌️</i>Hold two fingers up: next brush</li><li><i>🤏</i>Quick pinch: next colour</li><li><i>✊</i>Hold a fist: undo</li><li><i>✋</i>Hold an open hand: clear all</li><li><i>🏹</i>Pinch near your other hand, pull back and let go: shoot an arrow</li></ul></div>
-  <div class="sh-sec"><span>Hand shape</span><div class="fx" id="depthList" role="group" aria-label="Hand shape depth"><button data-k="flat" aria-pressed="true">Flat</button><button data-k="cube" aria-pressed="false">3D cube</button></div>
-    <p class="sh-note">Every raised fingertip of both hands becomes a corner, so you can make squares, triangles, arrows or stars. 3D cube gives the shape depth.</p></div>
+  <div class="sh-sec"><span>Hand shape</span><div class="fx" id="cornerList" role="group" aria-label="Hand shape corners"><button data-k="portal" aria-pressed="true">Thumb + index</button><button data-k="all" aria-pressed="false">Every finger</button></div><div class="fx" id="depthList" role="group" aria-label="Hand shape depth"><button data-k="flat" aria-pressed="true">Flat</button><button data-k="cube" aria-pressed="false">3D cube</button></div>
+    <p class="sh-note">Thumb + index: pinch both hands shut to make a glowing string, then open your fingers to stretch it into a window. Each time you open it, Heat, Negative and Blue tone take turns. Stretch it past half the screen to fill the whole screen. Every finger: each raised fingertip of both hands becomes a corner, so you can make squares, triangles, arrows or stars. 3D cube gives the shape depth.</p></div>
 </div>
 <div id="trk" role="status" hidden><span id="trkText">Loading hand tracking</span><span class="tb"><i id="trkFill"></i></span><button id="trkRetry" hidden>Retry</button></div>
 <div id="toast" role="status"></div>
@@ -196,7 +196,7 @@ const LOCAL='./mp/'+VER;
 const SIZES={'vision_wasm_internal.wasm':9423986,'vision_wasm_nosimd_internal.wasm':9294247,'hand_landmarker.task':7819105,'blaze_face_short_range.tflite':229746};
 const CACHE='air-ink-tracking-'+VER;
 const MODES=[['line','Line'],['fill','Fill'],['hands','Hand shape']];
-const EFFECTS=[['holo','Holo','#ff2e7e'],['hatch','Hatch','#2f5bff'],['halftone','Halftone','#ff2e7e'],['neon','Neon','#ff2e7e'],['rainbow','Rainbow','#ff2e7e'],['dots','Dot lens','#ffffff'],['spark','Sparkle','#ffd23f'],['trail','Light trail','#5ee0ff'],['fire','Fire','#ff7a2e'],['bolt','Lightning','#5ee0ff'],['smoke','Smoke','#dff1f7'],['ember','Embers','#ffd23f'],['solid','Solid','#ffffff']];
+const EFFECTS=[['holo','Holo','#ff2e7e'],['hatch','Hatch','#2f5bff'],['halftone','Halftone','#ff2e7e'],['neon','Neon','#ff2e7e'],['rainbow','Rainbow','#ff2e7e'],['dots','Dot lens','#ffffff'],['heat','Heat','#ff7a2e'],['ice','Negative','#5ee0ff'],['duo','Blue tone','#2f5bff'],['spark','Sparkle','#ffd23f'],['trail','Light trail','#5ee0ff'],['fire','Fire','#ff7a2e'],['bolt','Lightning','#5ee0ff'],['smoke','Smoke','#dff1f7'],['ember','Embers','#ffd23f'],['solid','Solid','#ffffff']];
 /* particle trail brushes: they glow, fade and throw particles from your fingertip */
 const PFX=['fire','bolt','smoke','ember'];
 const isGhost=e=>e==='trail'||PFX.includes(e);
@@ -212,6 +212,14 @@ const FACE_MODEL='https://storage.googleapis.com/mediapipe-models/face_detector/
 const PATTERNED=['holo','hatch','halftone'];
 /* lens shapes show the live camera through them: Rainbow tints it, Dot lens turns it into halftone dots */
 const LENS=['rainbow','dots'];
+/* colour grades: the camera inside the shape is recoloured by brightness, like a heat map or a photo negative */
+const GRADES=['heat','ice','duo'];
+const GRADE={
+  heat:{name:'Heat',stops:[[0,'#3a0070'],[.2,'#c400ff'],[.38,'#ff2e9a'],[.55,'#ff7a00'],[.8,'#ffb020'],[1,'#fff0a0']]},
+  ice:{name:'Negative',inv:true,stops:[[0,'#00000e'],[.35,'#0b1cff'],[.6,'#2e8cff'],[.82,'#7ff3ff'],[1,'#f2ffff']]},
+  duo:{name:'Blue tone',stops:[[0,'#000008'],[.38,'#0a22e0'],[.65,'#3d7dff'],[1,'#e6f4ff']]}
+};
+const nextGrade=e=>GRADES[(GRADES.indexOf(e)+1)%GRADES.length];
 const camLive=()=>S.source==='camera'&&video.readyState>=2&&video.videoWidth>0&&!!stream;
 const COLORS=['#ff2e7e','#2f5bff','#5ee0ff','#7dff6b','#ffd23f','#b06bff','#ff7a2e','#ffffff'];
 const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
@@ -221,7 +229,7 @@ const LOCK=[0,4,8,12,16,20,5,9,13,17,2,6,10];
 const $=id=>document.getElementById(id);
 const stage=$('stage'),video=$('cam'),ink=$('ink'),fx=$('fx'),faceC=$('face');
 const ic=ink.getContext('2d'),fc=fx.getContext('2d'),xc=faceC.getContext('2d');
-const S={mode:'hands',effect:'holo',color:'#ff2e7e',size:12,hud:true,skel:false,facing:'user',source:null,picked:false,theme:'scifi',face:'off',gest:true,cube:false};
+const S={mode:'hands',effect:'holo',color:'#ff2e7e',size:12,hud:true,skel:false,facing:'user',source:null,picked:false,theme:'scifi',face:'off',gest:true,cube:false,corners:'portal'};
 let W=0,H=0,DPR=1,stream=null,landmarker=null,loadingModel=null;
 let undoStack=[],strokes=[],cur=null,ghosts=[],parts=[],hands=[],tracked=[],hid=0;
 let lastVT=-1,lastDetect=0,detectMs=0,gapMs=0;
@@ -319,7 +327,7 @@ function seg(ctx,st,a,b,c,len,alpha){
   ctx.lineCap='round';ctx.lineJoin='round';const A=alpha==null?1:alpha;ctx.globalAlpha=A;
   const e=st.e;
   if(e==='solid'){ctx.strokeStyle=col;ctx.lineWidth=w;path();ctx.stroke()}
-  else if(e==='neon'||e==='trail'){
+  else if(e==='neon'||e==='trail'||GRADES.includes(e)){
     ctx.shadowColor=col;ctx.shadowBlur=w*1.8;ctx.strokeStyle=col;ctx.lineWidth=w;path();ctx.stroke();
     ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,255,255,.92)';ctx.lineWidth=Math.max(1.5,w*.34);path();ctx.stroke();
   }else if(e==='rainbow'){ctx.shadowColor=col;ctx.shadowBlur=w;ctx.strokeStyle=col;ctx.lineWidth=w;path();ctx.stroke()}
@@ -391,11 +399,48 @@ function smallFrame(t){
   try{smData=smx.getImageData(0,0,cols,rows).data}catch(e){smData=null}
   smT=t;smCols=cols;return smData;
 }
+/* a copy of the camera picture recoloured by a colour grade, made once a frame */
+const GS=.75,gcv=document.createElement('canvas'),gx=gcv.getContext('2d',{willReadFrequently:true}),gOut={},gLut={};
+let gBase=null,gT=-1;
+function hex3(h){const n=parseInt(h.slice(1),16);return [n>>16&255,n>>8&255,n&255]}
+function lutFor(k){
+  if(gLut[k])return gLut[k];const G=GRADE[k],L=new Uint8ClampedArray(768),S2=G.stops.map(([v,c])=>[v,hex3(c)]);
+  for(let i=0;i<256;i++){let v=Math.min(1,Math.max(0,(i/255-.5)*1.15+.5));if(G.inv)v=1-v;
+    let j=0;while(j<S2.length-2&&v>S2[j+1][0])j++;const [a,ca]=S2[j],[b,cb]=S2[j+1],f=Math.min(1,Math.max(0,(v-a)/((b-a)||1)));
+    for(let c=0;c<3;c++)L[i*3+c]=ca[c]+(cb[c]-ca[c])*f}
+  return gLut[k]=L;
+}
+function gradeFrame(k,t){
+  const cols=Math.ceil(W*GS),rows=Math.ceil(H*GS);
+  if(gT!==t||!gBase){
+    if(gcv.width!==cols||gcv.height!==rows){gcv.width=cols;gcv.height=rows}
+    gx.setTransform(GS,0,0,GS,0,0);drawVideo(gx);gx.setTransform(1,0,0,1,0,0);
+    try{gBase=gx.getImageData(0,0,cols,rows)}catch(e){gBase=null}
+    gT=t;for(const x in gOut)gOut[x].t=-1;
+  }
+  let o=gOut[k];if(!o){const c=document.createElement('canvas');o=gOut[k]={c,x:c.getContext('2d'),t:-1}}
+  if(o.t===t)return o.c;
+  if(o.c.width!==cols||o.c.height!==rows){o.c.width=cols;o.c.height=rows}
+  if(gBase){
+    const L=lutFor(k),src=gBase.data,out=o.x.createImageData(cols,rows),d=out.data;
+    for(let i=0;i<src.length;i+=4){const l=(src[i]*77+src[i+1]*151+src[i+2]*28)>>8,j=l*3;d[i]=L[j];d[i+1]=L[j+1];d[i+2]=L[j+2];d[i+3]=255}
+    o.x.putImageData(out,0,0);
+  }
+  o.t=t;return o.c;
+}
+function drawGrade(ctx,k,t){ctx.save();ctx.imageSmoothingEnabled=true;try{ctx.drawImage(gradeFrame(k,t),0,0,W,H)}catch(e){}ctx.restore()}
+function gradeGrad(ctx,k,a,b){const g=ctx.createLinearGradient(a.x,a.y,b.x,b.y);for(const [v,c] of GRADE[k].stops)g.addColorStop(v,c);return g}
 function bbox(P){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of P){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)}return {x0,y0,x1,y1}}
 function drawLens(ctx,st,P,t){
   const e=st.e;
   ctx.save();ctx.clip();
-  if(e==='rainbow'){
+  if(GRADES.includes(e)){
+    if(st.split&&P.length===4){
+      /* the shape splits corner to corner into two looks, like a prism */
+      for(const [tri,k] of [[[P[0],P[1],P[2]],e],[[P[0],P[2],P[3]],nextGrade(e)]]){
+        ctx.save();ctx.beginPath();ctx.moveTo(tri[0].x,tri[0].y);ctx.lineTo(tri[1].x,tri[1].y);ctx.lineTo(tri[2].x,tri[2].y);ctx.closePath();ctx.clip();drawGrade(ctx,k,t);ctx.restore()}
+    }else drawGrade(ctx,e,t);
+  }else if(e==='rainbow'){
     /* the camera shows through, recoloured in rainbow bands that run along the shape */
     drawVideo(ctx);
     const a=mid(P[0],P[1]),b=P.length>3?mid(P[2],P[3]):P[2],h=(st.h+(t||0)*.05)%360;
@@ -441,7 +486,8 @@ function drawLens(ctx,st,P,t){
   ctx.restore();
   /* outline */
   ctx.globalCompositeOperation='source-over';
-  if(e==='dots'){ctx.setLineDash([2,6]);ctx.lineDashOffset=-(t||0)/40;ctx.lineCap='round';ctx.strokeStyle=st.c;ctx.lineWidth=2;ctx.shadowColor=st.c;ctx.shadowBlur=8;ctx.stroke();ctx.setLineDash([]);
+  if(GRADES.includes(e)){polyPath(ctx,P,st.smooth);const c=GRADE[e].stops[GRADE[e].stops.length-2][1];ctx.shadowColor=c;ctx.shadowBlur=10;ctx.strokeStyle=rgba(c,.85);ctx.lineWidth=1.4;ctx.stroke();ctx.shadowBlur=0}
+  else if(e==='dots'){ctx.setLineDash([2,6]);ctx.lineDashOffset=-(t||0)/40;ctx.lineCap='round';ctx.strokeStyle=st.c;ctx.lineWidth=2;ctx.shadowColor=st.c;ctx.shadowBlur=8;ctx.stroke();ctx.setLineDash([]);
     ctx.fillStyle='#fff';for(const p of P){ctx.beginPath();ctx.arc(p.x,p.y,3,0,7);ctx.fill()}}
   else if(e==='rainbow'||PATTERNED.includes(e)||e==='solid'){ctx.shadowColor='#fff';ctx.shadowBlur=10;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=1.8;ctx.stroke()}
   else{ctx.shadowColor=st.c;ctx.shadowBlur=20;ctx.strokeStyle=st.c;ctx.lineWidth=4;ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=1.4;ctx.stroke()}
@@ -468,6 +514,7 @@ function drawFill(ctx,st,P,alpha,t){
   const e=st.e,ang=Math.atan2(P[1].y-P[0].y,P[1].x-P[0].x)*180/Math.PI;
   if(camLive()){drawLens(ctx,st,P,t);ctx.restore();return}
   if(e==='dots'){ctx.fillStyle=flatPattern(ctx,'halftone',st.c);ctx.fill();ctx.strokeStyle=st.c;ctx.lineWidth=2;ctx.stroke();ctx.restore();return}
+  if(GRADES.includes(e)){const B=bbox(P);ctx.fillStyle=gradeGrad(ctx,e,{x:B.x0,y:B.y1},{x:B.x1,y:B.y0});ctx.fill();ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.4;ctx.stroke();ctx.restore();return}
   if(PATTERNED.includes(e)){
     /* pattern is pinned to the shape, so it moves and turns with your hands */
     ctx.fillStyle=pattern(ctx,e,st.c,P[0].x,P[0].y,e==='holo'?ang*.6+(t||0)*.02:ang,e==='holo'?1.4:1);ctx.fill();
@@ -540,7 +587,7 @@ function clearAll(){
 }
 function stamp(){
   if(!shapeS){toast('Show your hands to make a shape first');return}
-  const st=newItem('fill','stamp');st.smooth=false;st.cube=S.cube;st.p=shapeS.map(q=>({x:q.x/W,y:q.y/H}));
+  const st=newItem('fill','stamp');st.smooth=false;st.cube=S.cube;st.split=portalOn()&&shapeS.length===4;st.p=shapeS.map(q=>({x:q.x/W,y:q.y/H}));
   if(isGhost(st.e))st.e='neon';
   commit(st);if(!liveLens(st))drawFill(ic,st,shapeS);flash=performance.now();toast('Shape stamped');
 }
@@ -711,6 +758,8 @@ function fingerPts(hd){
 }
 function targetShape(){
   if(!hands.length)return null;
+  /* portal: thumb and index of each hand are the four corners, the way the reel does it */
+  if(S.corners==='portal')return oldShape();
   let pts=[];for(const hd of hands)pts=pts.concat(fingerPts(hd));
   if(pts.length>=3){
     /* put the corners in order around their middle */
@@ -729,15 +778,40 @@ function oldShape(){
   return [P[4],P[8],{x:P[8].x+dx*1.6,y:P[8].y+dy*1.6}].map((p,i)=>({k:'p'+i,x:p.x,y:p.y}));
 }
 let shapeM={};
+const portal={closed:false,t:0,full:null};
+const portalOn=()=>S.corners==='portal'&&S.mode==='hands'&&hands.length>=2;
+function portalState(shut,now){
+  if(shut===portal.closed)return;
+  if(shut){portal.closed=true;portal.t=now;return}
+  portal.closed=false;
+  /* opening the string again moves on to the next colour grade */
+  if(hands.length>=2&&now-portal.t>150&&GRADES.includes(S.effect)&&!portal.full){setEffect(nextGrade(S.effect));toast(GRADE[S.effect].name)}
+}
+function drawString(ctx,st,a,b,now){
+  const g=GRADES.includes(st.e)?gradeGrad(ctx,st.e,a,b):st.e==='rainbow'||st.e==='holo'?(()=>{const q=ctx.createLinearGradient(a.x,a.y,b.x,b.y),h=(now*.05)%360;for(let i=0;i<=6;i++)q.addColorStop(i/6,'hsl('+((h+i*60)%360)+',100%,60%)');return q})():st.c;
+  ctx.save();ctx.lineCap='round';ctx.shadowColor=typeof g==='string'?g:'#fff';ctx.shadowBlur=14;ctx.strokeStyle=g;ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.2;ctx.stroke();
+  ctx.fillStyle='#fff';for(const p of [a,b]){ctx.beginPath();ctx.arc(p.x,p.y,3,0,7);ctx.fill()}ctx.restore();
+}
 function liveShape(now){
   const tg=S.mode==='hands'&&!bow.on?targetShape():null;
-  if(!tg){shapeS=null;shapeM={};echoes=[];return}
+  if(!tg){shapeS=null;shapeM={};echoes=[];portalState(false,now);return}
   /* each corner glides to its fingertip, so the shape moves smoothly */
   const M={};
   for(const p of tg){const o=shapeM[p.k];M[p.k]=o?{x:o.x+(p.x-o.x)*.6,y:o.y+(p.y-o.y)*.6}:{x:p.x,y:p.y}}
   if(shapeS&&shapeS.length!==tg.length)echoes=[];
   shapeM=M;shapeS=tg.map(p=>M[p.k]);
-  const st={e:isGhost(S.effect)?'neon':S.effect,c:S.color,s:S.size,h:0,smooth:false,cube:S.cube};
+  const st={e:isGhost(S.effect)?'neon':S.effect,c:S.color,s:S.size,h:0,smooth:false,cube:S.cube,split:portalOn()&&shapeS.length===4};
+  /* portal: both hands pinched shut make a glowing string, opening them opens the shape */
+  if(portalOn()){
+    const [A,B]=[...hands].sort((a,b)=>a.pts[8].x-b.pts[8].x),g=h=>dist(h.pts[4],h.pts[8])/(dist(h.pts[0],h.pts[9])||1);
+    const shut=portal.closed?g(A)<.42&&g(B)<.42:g(A)<.3&&g(B)<.3;
+    portalState(shut,now);
+    if(shut){drawString(fc,st,mid(shapeS[0],shapeS[3]),mid(shapeS[1],shapeS[2]),now);echoes=[];return}
+    let a=0;for(let i=0;i<4;i++){const p=shapeS[i],q=shapeS[(i+1)%4];a+=p.x*q.y-q.x*p.y}
+    if(!portal.full&&camLive()&&Math.abs(a)/2>W*H*.5){portal.full={...st,cube:false,split:false};flash=now;toast('Full screen. Pinch both hands shut to close it',2600)}
+    if(portal.full)return;
+  }
   const n=camLive()?(isGhost(S.effect)?3:1):isGhost(S.effect)?7:3;
   if(now-lastEcho>45){lastEcho=now;echoes.unshift(shapeS.map(p=>({x:p.x,y:p.y})));if(echoes.length>n)echoes.length=n}
   for(let i=echoes.length-1;i>=1;i--)drawFill(fc,st,echoes[i],(S.effect==='trail'?.5:.22)*(1-i/(n+1)),now);
@@ -755,7 +829,7 @@ function bowUpdate(now){
   if(!bow.on){
     if(!two||!pinching)return;
     const other=hands.find(h=>h!==pinching),P=pinching.pts,pp=mid(P[4],P[8]),bc=other.pts[9],size=dist(other.pts[0],other.pts[9])||1;
-    if(dist(pp,bc)<size*2.2){bow.on=true;bow.id=pinching.id;bow.t0=now}
+    if(other.st.g!=='pinch'&&dist(pp,bc)<size*2.2){bow.on=true;bow.id=pinching.id;bow.t0=now}
     return;
   }
   const pul=hands.find(h=>h.id===bow.id),other=hands.find(h=>h.id!==bow.id);
@@ -810,6 +884,11 @@ const LIFE=1600;
 function renderFx(now){
   fc.clearRect(0,0,W,H);
   drawFace(now);
+  /* full-screen look, with your drawings kept on top */
+  if(portal.full){
+    if(!camLive()||S.mode!=='hands'||(portal.closed&&now-portal.t>250)){portal.full=null;flash=now}
+    else{drawFill(fc,portal.full,[{x:0,y:0},{x:W,y:0},{x:W,y:H},{x:0,y:H}],1,now);fc.drawImage(ink,0,0,W,H)}
+  }
   ghosts=ghosts.filter(g=>g===cur||now-(g.tEnd||g.t[g.t.length-1])<LIFE);
   for(const g of ghosts){
     if(!g.p.length)continue;
@@ -1255,6 +1334,7 @@ $('modes').innerHTML=MODES.map(([k,n])=>'<button data-k="'+k+'" aria-pressed="'+
 function pickMode(k){S.mode=k;end();press($('modes'),$('modes').querySelector('[data-k='+k+']'));$('stamp').hidden=k!=='hands';shapeS=null;echoes=[]}
 $('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pickMode(b.dataset.k)});
 function swatchCss(k){
+  if(GRADES.includes(k))return 'background:linear-gradient(135deg,'+GRADE[k].stops.map(x=>x[1]).join(',')+')';
   if(k==='dots')return 'background:radial-gradient(circle,#fff 34%,transparent 40%) 0 0/5px 5px,#0b2a33';
   if(k==='rainbow')return 'background:conic-gradient(#ff2e7e,#ffd23f,#7dff6b,#5ee0ff,#b06bff,#ff2e7e)';
   if(k==='holo')return 'background:linear-gradient(135deg,#ff2ec4,#5ee0ff,#7dff6b,#ffd23f)';
@@ -1294,6 +1374,7 @@ $('faceList').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('themeList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.theme=b.dataset.k;press($('themeList'),b);
   if(!S.hud){S.hud=true;$('hud').setAttribute('aria-pressed','true')}});
 $('gestList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.gest=b.dataset.k==='on';press($('gestList'),b);legend()});
+$('cornerList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.corners=b.dataset.k;press($('cornerList'),b);shapeM={};portal.full=null;toast(S.corners==='portal'?'Shapes use your thumbs and index fingers':'Shapes use every raised finger')});
 $('depthList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.cube=b.dataset.k==='cube';press($('depthList'),b);toast(S.cube?'Hand shapes are now 3D cubes':'Hand shapes are flat')});
 function legend(){$('legend').classList.toggle('show',S.source==='camera'&&S.gest&&!$('dock').classList.contains('hide')&&$('sheet').hidden)}
 $('more').addEventListener('click',()=>{$('sheet').hidden=false;$('dock').style.visibility='hidden';legend()});
