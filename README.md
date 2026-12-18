@@ -17,7 +17,6 @@
 
 ### Tracking display (HUD)
 - Lock-on boxes with corner brackets that follow your hand and fingertips
-- Live `x:### y:###` coordinate readouts
 - Animated dashed links between tracked points, guide lines and a scan sweep
 - Pixel glitch blocks when your hand moves fast
 - **Four themes:** Sci-fi blue, Red target (crosshairs and "LOCKED"), Matrix green (falling characters) and Minimal
