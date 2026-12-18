@@ -31,7 +31,7 @@
 ### Brushes
 - **Pattern fills:** Holographic rainbow, blue diagonal Hatch and red Halftone dots, pinned to the shape so they move with your hands
 - **Glow brushes:** Neon, Rainbow, Sparkle, Light trail and Solid
-- **See-through lens shapes:** with the camera on, a Rainbow shape shows you through it in rainbow colours, and a Dot lens shape turns what is behind it into glowing halftone dots. Both stay live while you move, and a hidden face stays hidden inside them
+- **See-through shapes:** with the camera on, every shape shows you through it, styled by the brush: rainbow colours, holographic shimmer, hatch lines, halftone dots, or a tint in your chosen colour. The Dot lens brush turns what is behind the shape into glowing halftone dots. Shapes stay live while you move, and a hidden face stays hidden inside them
 - **Particle trails:** Fire, Lightning, Smoke and Embers that glow, fade and throw particles from your fingertip
 - Eight colours and an adjustable brush size
 
